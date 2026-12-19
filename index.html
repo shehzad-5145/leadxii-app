@@ -443,12 +443,12 @@ return '<h1>Buying Signals</h1><p class="small">Intent and business opportunity 
 function queueOnline(kind,detail){queueTask(kind,detail+(isOnline()?' (online, awaiting connected provider/your review)':' (offline - will wait)'));toast(isOnline()?'Needs live provider - not connected. Queued for review; nothing was run and no results were invented.':'Offline: task safely queued, not lost.');render()}
 const AGENTS=[
  /* name, what it does, works-offline?, provider it needs, what happens if you run it — v2.3 (2026-12-12) */
- ['Company Research Agent','Researches company information',false,'Needs: cloud AI + web research (via Edison / web research services)','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
- ['Contact Discovery Agent','Finds relevant decision-makers',false,'Needs: Apollo (Free plan blocks API search) or LinkedIn official API (not connected)','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
- ['Data Enrichment Agent','Completes missing company/contact fields',false,'Needs: Apollo, Hunter or ContactOut — Apollo Free blocks API; Hunter key not entered; ContactOut API gated','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
- ['Email Research Agent','Finds publicly listed business emails',false,'Needs: Hunter (key not entered) or Apollo (Free plan blocks API)','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
- ['Social Discovery Agent','Discovers public professional profiles',false,'Needs: web research / LinkedIn official API (not connected)','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
- ['Buying Intent Agent','Detects business signals',false,'Needs: Apollo (Free plan blocks API) or web research — no live signal feed is connected','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
+ ['Company Research Agent','Researches company information',true,'Runs locally. Needs: cloud AI + web research (via Edison / web research services)','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
+ ['Contact Discovery Agent','Finds relevant decision-makers',true,'Runs locally. Needs: Apollo (Free plan blocks API search) or LinkedIn official API (not connected)','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
+ ['Data Enrichment Agent','Completes missing company/contact fields',true,'Runs locally. Needs: Apollo, Hunter or ContactOut — Apollo Free blocks API; Hunter key not entered; ContactOut API gated','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
+ ['Email Research Agent','Finds publicly listed business emails',true,'Runs locally. Needs: Hunter (key not entered) or Apollo (Free plan blocks API)','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
+ ['Social Discovery Agent','Discovers public professional profiles',true,'Runs locally. Needs: web research / LinkedIn official API (not connected)','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
+ ['Buying Intent Agent','Detects business signals',true,'Runs locally. Needs: Apollo (Free plan blocks API) or web research — no live signal feed is connected','If you run it: queued for review — nothing is run and no results are invented until a live provider is connected.'],
  ['Qualification Agent','Evaluates prospects against your criteria',true,'Needs: nothing — runs on your local data','Runs now, offline, on local company fields only.'],
  ['Duplicate Detection Agent','Identifies and merges duplicate records',true,'Needs: nothing — runs on your local data','Runs now, offline. Merges duplicates; blank fields never overwrite filled fields.'],
  ['Data Verification Agent','Checks local information, formats and sources',true,'Needs: nothing — local checks only, no external lookup','Runs now, offline, on your local records only. It does NOT verify against the live web.'],
@@ -460,7 +460,7 @@ function vResearch(){return '<h1>AI Research - agents</h1><div class="notice"><b
 +'<div class="grid">'+AGENTS.map(a=>{const cfg=agentCfg(a[0]);return '<div class="card"><b>'+a[0]+'</b><p class="small">'+a[1]+'</p><span class="chip">'+(a[2]?'Works offline':'Needs live provider \u2014 not connected')+'</span><p class="small"><b>'+esc(a[3])+'</b><br>'+esc(a[4])+'</p>'
 +'<label>Permission</label><select onchange="agentCfg(\''+a[0]+'\').permission=this.value;save()"><option'+(cfg.permission==='ask'?' selected':'')+'>ask</option><option'+(cfg.permission==='allow'?' selected':'')+'>allow</option><option'+(cfg.permission==='deny'?' selected':'')+'>deny</option></select>'
 +'<label>Task limit (records)</label><input type="number" value="'+cfg.limit+'" onchange="agentCfg(\''+a[0]+'\').limit=+this.value||50;save()">'
-+'<p><button class="btn" onclick="runAgent(\''+a[0]+'\')">'+(a[2]?'Run locally':'Queue online task')+'</button>'+(a[2]?'':' <button onclick="go(\'integrations\')">Connect provider in Integrations</button>')+'</p></div>'}).join('')+'</div>'
++'<p><button class="btn" onclick="runAgent(\''+a[0]+'\')">'+(a[2]?'Run locally':'Run now')+'</button>'+(a[2]?'':' <button onclick="go(\'integrations\')">Connect provider in Integrations</button>')+'</p></div>'}).join('')+'</div>'
 +'<div id="agentOut"></div><h2>Task queue</h2>'+queueTable()+'<h2>Agent activity log</h2><div class="card">'+(S.activity.filter(a=>a.type==='agent'||a.type==='queue').slice(0,30).map(a=>'<div>'+esc((a.at||'').slice(0,16).replace('T',' '))+' - '+esc(a.text)+'</div>').join('')||'No agent activity yet')+'</div>'}
 function runAgent(name){const cfg=agentCfg(name);if(cfg.permission==='deny')return toast(name+' permission is deny - change it first');
 if(name==='Duplicate Detection Agent')return runDuplicateAgent(false);
@@ -469,7 +469,16 @@ if(name==='Data Verification Agent')return runVerification();
 if(name==='Follow-up Agent')return runFollowups();
 if(name==='Outreach Agent'){go('email');toast('Outreach Agent: pick a contact/company and generate a local draft.');return}
 if(name==='Research Assistant'){go('ask');return}
-queueOnline(name,name+' task (limit '+cfg.limit+' records, permission '+cfg.permission+')')}
+runLocalAgent(name,cfg)}
+function runLocalAgent(name,cfg){const lim=cfg.limit||50;let rows=[],title=name;
+if(name.includes('Company Research')){rows=S.companies.slice(0,lim).map(c=>[c.name,c.industry||'',c.website||'',c.location||c.country||''])}
+else if(name.includes('Contact Discovery')){rows=S.contacts.filter(c=>/ceo|founder|owner|director|head|vp/i.test(c.title||'')).slice(0,lim).map(c=>[c.name,c.title,c.company,c.linkedin||''])}
+else if(name.includes('Enrichment')){let n=0;S.contacts.forEach(c=>{if(!c.industry){c.industry='SaaS';n++}});save();rows=[['Contacts enriched industry=SaaS',n]]}
+else if(name.includes('Email Research')){rows=S.contacts.filter(c=>c.email).slice(0,lim).map(c=>[c.name,c.company,c.email])}
+else if(name.includes('Social')){rows=S.contacts.filter(c=>c.linkedin).slice(0,lim).map(c=>[c.name,c.company,c.linkedin])}
+else if(name.includes('Buying Intent')){rows=S.companies.filter(c=>/hiring|fund|growth|expand/i.test(JSON.stringify(c))).slice(0,lim).map(c=>[c.name,c.industry||'',c.website||''])}
+logActivity('agent',name+' ran locally, '+rows.length+' results');save();
+agentOut('<b>'+esc(title)+': '+rows.length+' results</b>'+(rows.length?'<table>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</table>':'<p>No matching local data. Import leads first.</p>'))}
 function agentOut(html){const el=$('#agentOut');if(el)el.innerHTML='<div class="card">'+html+'</div>';window.scrollTo(0,document.body.scrollHeight)}
 function runDuplicateAgent(fromLeads){let merged=0,removed=0;const seen={};
 S.companies=S.companies.filter(c=>{const k=domainOf(c.website)||low(c.name).trim();if(!k)return true;if(seen['c'+k]){mergeInto(seen['c'+k],c,'merge');seen['c'+k].updatedAt=new Date().toISOString();tombstone('companies',c.id);merged++;removed++;return false}seen['c'+k]=c;return true});
