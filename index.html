@@ -144,7 +144,8 @@ companies:[
 contacts:[
 {id:uid(),name:'SAMPLE - Alex Founder (sample)',title:'CEO / Founder',company:'SAMPLE - Texas SaaS Co (sample)',email:'',linkedin:'',location:'Austin, Texas, USA',country:'USA',state:'Texas',city:'Austin',decisionMaker:'Yes',prevCompany:'Microsoft (sample)',status:'New',priority:'High',tags:'sample',source:'Sample data - delete me',createdAt:now,updatedAt:now},
 {id:uid(),name:'SAMPLE - Jamie Marketer (sample)',title:'Head of Marketing',company:'SAMPLE - Northwind Cloud (sample)',email:'jamie@example.com',emailStatus:'unverified',location:'London, UK',decisionMaker:'Influencer',status:'New',tags:'sample',source:'Sample data - delete me',createdAt:now,updatedAt:now}],
-lists:[{id:uid(),name:'SAMPLE list (sample)',companyIds:[],contactIds:[],createdAt:now}],
+lists:[{id:uid(),name:'SAMPLE list (sample)',companyIds:[],contactIds:[],linkedinLeadIds:[],createdAt:now}],
+ linkedinLeads:[],
 views:[],templates:[{id:uid(),name:'Cold intro (local template)',subject:'Quick idea for {{company}}',body:'Hi {{firstName}},\n\nI help B2B teams with prospecting and cold email. Noticed {{signal}} at {{company}}.\n\nOpen to a quick chat?\n\n{{signature}}'}],
 sequences:[{id:uid(),name:'3-step follow-up (local plan)',steps:'Day 0 intro; Day 3 bump; Day 7 value note',createdAt:now}],
 queue:[],activity:[{id:uid(),at:now,type:'system',text:'Sample workspace created. Import your real CSV/XLSX in Import Center.'}],
@@ -163,7 +164,8 @@ function lxIsSeedSampleList(L){return !!L&&(/^SAMPLE list \(sample\)$/i.test(Str
 function lxCleanState(){if(!S)return;const before=S.contacts.length;S.contacts=lxCleanContacts(S.contacts);let cos=lxCleanCompanies(S.companies);if(!cos.length&&S.contacts.length>2)cos=lxDeriveCompanies(S.contacts);S.companies=cos;
  if(!Array.isArray(S.lists))S.lists=[];
  const hasReal=S.contacts.length>2||S.companies.length>2;
- S.lists=S.lists.filter(L=>L&&String(L.name||'').trim()&&!(hasReal&&lxIsSeedSampleList(L))).map(L=>Object.assign({},L,{id:L.id||uid(),companyIds:[...new Set(Array.isArray(L.companyIds)?L.companyIds:[])],contactIds:[...new Set(Array.isArray(L.contactIds)?L.contactIds:[])]}));
+ S.lists=S.lists.filter(L=>L&&String(L.name||'').trim()&&!(hasReal&&lxIsSeedSampleList(L))).map(L=>Object.assign({},L,{id:L.id||uid(),companyIds:[...new Set(Array.isArray(L.companyIds)?L.companyIds:[])],contactIds:[...new Set(Array.isArray(L.contactIds)?L.contactIds:[])],linkedinLeadIds:[...new Set(Array.isArray(L.linkedinLeadIds)?L.linkedinLeadIds:[])]}));
+  if(typeof lxCleanLinkedInLeads==='function')S.linkedinLeads=lxCleanLinkedInLeads(S.linkedinLeads);else if(!Array.isArray(S.linkedinLeads))S.linkedinLeads=[];
  if(S.settings)delete S.settings.gmailConnected; /* Gmail token is session-only; never persist a connected flag */
  if(before!==S.contacts.length)console.info('LeadXII cleaned contacts',before,'->',S.contacts.length)}
 /* Firebase sync state: keeps header pill + Sync page honest */
@@ -184,10 +186,10 @@ function applyTheme(){let t=S.settings.theme;if(t==='system')t=window.matchMedia
 function pinHashOf(p){let h=0;for(let i=0;i<p.length;i++)h=(h*31+p.charCodeAt(i))>>>0;return String(h)}
 function tryUnlock(){if(pinHashOf($('#lockPin').value)===S.settings.pinHash){$('#lockScreen').style.display='none';$('#app').style.display='flex'}else toast('Wrong PIN')}
 
-const NAV=[['dashboard','▦','Dashboard'],['leads','☰','Leads'],['companies','▤','Companies'],['contacts','◉','Contacts'],['research','◎','AI Research'],['signals','⚡','Buying Signals'],['ask','✦','Ask LeadXII'],['import','⇩','Import Center'],['export','⇧','Export Center'],['email','✉','Email & Outreach'],['integrations','⚭','Integrations'],['billing','▣','Billing'],['sync','⇄','Sync'],['settings','⚙','Settings']];
+const NAV=[['dashboard','▦','Dashboard'],['leads','☰','Leads'],['companies','▤','Companies'],['contacts','◉','Contacts'],['linkedin','in','LinkedIn'],['research','◎','AI Research'],['signals','⚡','Buying Signals'],['ask','✦','Ask LeadXII'],['import','⇩','Import Center'],['export','⇧','Export Center'],['email','✉','Email & Outreach'],['integrations','⚭','Integrations'],['billing','▣','Billing'],['sync','⇄','Sync'],['settings','⚙','Settings']];
 function go(v){currentView=v;render();window.scrollTo(0,0)}
 function renderNav(){$('#navItems').innerHTML=NAV.map(n=>'<button class="navitem '+(currentView===n[0]?'active':'')+'" onclick="go(\''+n[0]+'\')"><span class="navicon">'+n[1]+'</span><span class="navlabel">'+n[2]+'</span></button>').join('')}
-function render(){renderNav();updatePills();const v=$('#view');const fn={dashboard:vDashboard,leads:vLeads,companies:()=>vRecords('company'),contacts:()=>vRecords('contact'),research:vResearch,signals:vSignals,ask:vAsk,import:vImport,export:vExport,email:vEmail,integrations:vIntegrations,billing:vBilling,sync:vSync,settings:vSettings}[currentView];v.innerHTML=fn?fn():'<h1>Not found</h1>';if(currentView==='settings'&&window.lxRenderApprovedAdmin)setTimeout(()=>lxRenderApprovedAdmin(),0);if(currentView==='import')bindImport();if(currentView==='ask'){const c=$('#askLog');if(c)c.scrollTop=c.scrollHeight}}
+function render(){renderNav();updatePills();const v=$('#view');const fn={dashboard:vDashboard,leads:vLeads,companies:()=>vRecords('company'),contacts:()=>vRecords('contact'),linkedin:vLinkedIn,research:vResearch,signals:vSignals,ask:vAsk,import:vImport,export:vExport,email:vEmail,integrations:vIntegrations,billing:vBilling,sync:vSync,settings:vSettings}[currentView];v.innerHTML=fn?fn():'<h1>Not found</h1>';if(currentView==='settings'&&window.lxRenderApprovedAdmin)setTimeout(()=>lxRenderApprovedAdmin(),0);if(currentView==='import')bindImport();if(currentView==='ask'){const c=$('#askLog');if(c)c.scrollTop=c.scrollHeight}}
 function globalSearchGo(){const q=low($('#globalSearch').value).trim();if(!q)return;filters.company={q};filters.contact={q};go('companies');toast('Global search applied to Companies. Switch to Contacts to see matching contacts.')}
 function metric(label,val){return '<div class="metric"><b>'+esc(val)+'</b><span>'+esc(label)+'</span></div>'}
 function vDashboard(){const c=S.companies,k=S.contacts,week=Date.now()-7*864e5;
@@ -350,7 +352,7 @@ r.updatedAt=new Date().toISOString();if(!id)arr.unshift(r);logActivity('data',(i
 function delRecord(kind,id){if(!confirm('Delete this record? The delete will sync to your other devices.'))return;tombstone(kind==='company'?'companies':'contacts',id);if(kind==='company')S.companies=S.companies.filter(r=>r.id!==id);else S.contacts=S.contacts.filter(r=>r.id!==id);save();render()}
 function vLeads(){return '<h1>Leads - prospect lists</h1><p class="small">Create custom lists, add companies/contacts from their tables (bulk actions), move leads between lists, save filtered lists and custom views from Companies/Contacts filters.</p>'
 +'<div class="row"><input id="newListName" placeholder="New list name"><button class="btn" onclick="createList()">Create list</button><button onclick="go(\'companies\')">Companies</button><button onclick="go(\'contacts\')">Contacts</button></div>'
-+S.lists.map(L=>'<div class="card"><div class="row"><b style="flex:1">'+esc(L.name)+'</b><span class="chip">'+L.companyIds.length+' companies</span><span class="chip">'+L.contactIds.length+' contacts</span>'
++S.lists.map(L=>'<div class="card"><div class="row"><b style="flex:1">'+esc(L.name)+'</b><span class="chip">'+L.companyIds.length+' companies</span><span class="chip">'+L.contactIds.length+' contacts</span>'+((L.linkedinLeadIds||[]).length?'<span class="chip">'+L.linkedinLeadIds.length+' LinkedIn leads</span>':'')
 +'<button onclick="listFilter=\''+L.id+'\';go(\'companies\')">View companies</button><button onclick="listFilter=\''+L.id+'\';go(\'contacts\')">View contacts</button>'
 +'<button onclick="exportList(\''+L.id+'\',\'company\')">Export companies CSV</button><button onclick="exportList(\''+L.id+'\',\'contact\')">Export contacts CSV</button>'
 +'<button onclick="renameList(\''+L.id+'\')">Rename</button><button class="danger" onclick="delList(\''+L.id+'\')">Delete list</button></div>'
@@ -361,7 +363,78 @@ function vLeads(){return '<h1>Leads - prospect lists</h1><p class="small">Create
 function createList(){const n=$('#newListName').value.trim();if(!n)return toast('Enter a list name');S.lists.push({id:uid(),name:n,companyIds:[],contactIds:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});save();render()}
 function renameList(id){const L=S.lists.find(x=>x.id===id);const n=prompt('Rename list',L.name);if(n){L.name=n;L.updatedAt=new Date().toISOString();save();render()}}
 function delList(id){if(!confirm('Delete this list? Records stay. The list delete will sync.'))return;tombstone('lists',id);S.lists=S.lists.filter(x=>x.id!==id);if(listFilter===id)listFilter=null;save();render()}
-function moveList(id){const to=document.getElementById('moveFrom_'+id).value;if(!to)return toast('Choose target list');const a=S.lists.find(x=>x.id===id),b=S.lists.find(x=>x.id===to);a.companyIds.forEach(x=>{if(!b.companyIds.includes(x))b.companyIds.push(x)});a.contactIds.forEach(x=>{if(!b.contactIds.includes(x))b.contactIds.push(x)});a.companyIds=[];a.contactIds=[];a.updatedAt=new Date().toISOString();b.updatedAt=a.updatedAt;save();render()}
+function moveList(id){const to=document.getElementById('moveFrom_'+id).value;if(!to)return toast('Choose target list');const a=S.lists.find(x=>x.id===id),b=S.lists.find(x=>x.id===to);a.companyIds.forEach(x=>{if(!b.companyIds.includes(x))b.companyIds.push(x)});a.contactIds.forEach(x=>{if(!b.contactIds.includes(x))b.contactIds.push(x)});(a.linkedinLeadIds||[]).forEach(x=>{b.linkedinLeadIds=b.linkedinLeadIds||[];if(!b.linkedinLeadIds.includes(x))b.linkedinLeadIds.push(x)});a.companyIds=[];a.contactIds=[];a.linkedinLeadIds=[];a.updatedAt=new Date().toISOString();b.updatedAt=a.updatedAt;save();render()}
+
+/* ===== LinkedIn open-details workflow (manual only, NO scraping/automation) =====
+   User pastes profile URLs they collected themselves, opens each profile manually,
+   and types the public details they can see. This app never fetches LinkedIn pages,
+   never automates connection requests/messages, and never invents profile data.
+   Name prefilled from the URL slug is only a placeholder to check/edit manually.
+   Leads are per-user (saved in users/{uid}/appState/state via lxAppStatePayload). */
+const LX_LI_STATUSES=['new','connected','messaged','replied'];
+let lxLiSearch='',lxLiStatus='',lxLiListFilter='';
+function lxLiSlug(url){const m=String(url||'').trim().match(/linkedin\.com\/in\/([^/?#\s]+)/i);if(!m)return '';try{return decodeURIComponent(m[1]).trim().toLowerCase()}catch(e){return m[1].trim().toLowerCase()}}
+function lxLiUrl(slug){return 'https://www.linkedin.com/in/'+slug}
+function lxLiNameFromSlug(slug){return String(slug||'').replace(/-\d+$/,'').replace(/[-_]+/g,' ').trim().replace(/\b\w/g,c=>c.toUpperCase())}
+function lxCleanLinkedInLeads(rows){const seen=new Set(),ids=new Set(),out=[];(rows||[]).forEach(r=>{if(!r||typeof r!=='object')return;const slug=lxLiSlug(r.linkedin||r.url||'');if(!slug||seen.has(slug))return;seen.add(slug);const id=r.id&&!ids.has(r.id)?r.id:uid();ids.add(id);out.push(Object.assign({},r,{id,linkedin:lxLiUrl(slug),name:String(r.name||'').trim()||lxLiNameFromSlug(slug),title:String(r.title||r.role||'').trim(),company:String(r.company||'').trim(),location:String(r.location||'').trim(),connections:String(r.connections==null?'':r.connections).trim(),followers:String(r.followers==null?'':r.followers).trim(),status:LX_LI_STATUSES.includes(r.status)?r.status:'new',note:String(r.note||'')}))});return out}
+function lxLiContactBySlug(){const map=new Map();(S.contacts||[]).forEach(c=>{const slug=lxLiSlug(c.linkedin);if(slug&&!map.has(slug))map.set(slug,c)});return map}
+function lxLiAddUrls(urls,opts){opts=opts||{};if(!Array.isArray(S.linkedinLeads))S.linkedinLeads=[];S.linkedinLeads=lxCleanLinkedInLeads(S.linkedinLeads);
+ const existing=new Set(S.linkedinLeads.map(x=>lxLiSlug(x.linkedin))),contacts=lxLiContactBySlug();
+ let added=0,duplicates=0,invalid=0,matchedContacts=0;const addedIds=[];
+ (urls||[]).forEach(u=>{const line=String(u||'').trim();if(!line)return;const slug=lxLiSlug(line);if(!slug){invalid++;return}
+  if(existing.has(slug)){duplicates++;return}
+  const c=contacts.get(slug);if(c)matchedContacts++;
+  const lead={id:uid(),name:(c&&c.name)||lxLiNameFromSlug(slug),title:(c&&c.title)||'',company:(c&&c.company)||'',location:(c&&c.location)||'',connections:'',followers:'',linkedin:lxLiUrl(slug),status:'new',note:'',contactId:c?c.id:'',source:'LinkedIn URL pasted by user (open details only, manual)',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+  S.linkedinLeads.unshift(lead);existing.add(slug);addedIds.push(lead.id);added++});
+ if(added&&!opts.noSave){logActivity('linkedin','Added '+added+' LinkedIn lead(s) from pasted URLs (manual, no scraping)'+(matchedContacts?', '+matchedContacts+' matched existing contacts':'')+(duplicates?', '+duplicates+' duplicates skipped':'')+(invalid?', '+invalid+' invalid skipped':''));save()}
+ return{added,duplicates,invalid,matchedContacts,addedIds}}
+function lxLiBulkAdd(){const ta=document.getElementById('lxLiBulk');const nameEl=document.getElementById('lxLiListName');const urls=(ta?ta.value:'').split(/\r?\n/);
+ const before=new Set((S.linkedinLeads||[]).map(x=>x.id));const r=lxLiAddUrls(urls,{noSave:true});
+ const listName=nameEl?nameEl.value.trim():'';
+ if(listName&&(r.added||r.duplicates)){const slugs=new Set(urls.map(lxLiSlug).filter(Boolean));const leads=(S.linkedinLeads||[]).filter(x=>slugs.has(lxLiSlug(x.linkedin)));
+  const L={id:uid(),name:listName,companyIds:[],contactIds:[...new Set(leads.map(x=>x.contactId).filter(Boolean))],linkedinLeadIds:leads.map(x=>x.id),createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),source:'LinkedIn bulk paste (manual)'};
+  S.lists.push(L);logActivity('list','Created list '+listName+' from LinkedIn paste ('+leads.length+' LinkedIn leads, '+L.contactIds.length+' matched contacts)')}
+ if(r.added||listName)save();
+ toast('LinkedIn: '+r.added+' added, '+r.duplicates+' duplicates skipped, '+r.invalid+' invalid, '+r.matchedContacts+' matched existing contacts'+(listName?'. List "'+listName+'" created.':''));
+ render()}
+function lxLiFiltered(){const q=lxNorm(lxLiSearch);let rows=lxCleanLinkedInLeads(S.linkedinLeads||[]);
+ if(lxLiStatus)rows=rows.filter(x=>x.status===lxLiStatus);
+ if(lxLiListFilter){const L=S.lists.find(x=>x.id===lxLiListFilter);const ids=new Set(L?(L.linkedinLeadIds||[]):[]);rows=rows.filter(x=>ids.has(x.id))}
+ if(q)rows=rows.filter(x=>lxNorm([x.name,x.title,x.company,x.location,x.linkedin,x.note,x.status].join(' ')).includes(q));
+ return rows}
+function lxLiUpdate(id,field,value){const lead=(S.linkedinLeads||[]).find(x=>x.id===id);if(!lead)return;
+ if(field==='status'&&!LX_LI_STATUSES.includes(value))value='new';
+ lead[field]=String(value==null?'':value).trim();if(field==='role')lead.title=lead.role;
+ lead.updatedAt=new Date().toISOString();save()}
+function lxLiDelete(id){if(!confirm('Remove this LinkedIn lead? Contacts/lists records stay.'))return;S.linkedinLeads=(S.linkedinLeads||[]).filter(x=>x.id!==id);S.lists.forEach(L=>{if(Array.isArray(L.linkedinLeadIds))L.linkedinLeadIds=L.linkedinLeadIds.filter(x=>x!==id)});save();render()}
+function lxLiCreateListFromFiltered(){const rows=lxLiFiltered();if(!rows.length)return toast('No LinkedIn leads match the current filter');
+ const n=prompt('List name for '+rows.length+' filtered LinkedIn leads','LinkedIn leads '+today());if(!n)return;
+ const L={id:uid(),name:n,companyIds:[],contactIds:[...new Set(rows.map(x=>x.contactId).filter(Boolean))],linkedinLeadIds:rows.map(x=>x.id),createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),source:'LinkedIn filtered leads (manual)'};
+ S.lists.push(L);logActivity('list','Created list '+n+' ('+rows.length+' LinkedIn leads)');save();toast('Saved list: '+n);render()}
+function lxLiExport(){const all=lxLiFiltered(),cap=100;
+ if(all.length>cap&&!confirm('Export limit: 100 LinkedIn leads at a time.\n\n'+all.length+' rows match. Only the first 100 will be exported. Continue?'))return;
+ const rows=all.slice(0,cap),head=['Name','Role','Company','Location','Connections','Followers','LinkedIn','Status','Note'];
+ download('leadxii-linkedin-leads-'+today()+'.csv',[head].concat(rows.map(x=>[x.name,x.title,x.company,x.location,x.connections,x.followers,x.linkedin,x.status,x.note])).map(r=>r.map(csvEscape).join(',')).join('\n'));
+ S.exportHistory.unshift({id:uid(),at:new Date().toISOString(),summary:'linkedin leads csv - '+rows.length+' rows'});logActivity('export','linkedin leads csv ('+rows.length+' rows)');save();toast('Exported '+rows.length+' of '+all.length+' LinkedIn leads (limit 100)')}
+function vLinkedIn(){S.linkedinLeads=lxCleanLinkedInLeads(S.linkedinLeads||[]);const rows=lxLiFiltered();
+ const counts=LX_LI_STATUSES.map(st=>st+': '+S.linkedinLeads.filter(x=>x.status===st).length).join(' · ');
+ const inp=(x,f,ph,w)=>'<input value="'+esc(x[f]||'')+'" placeholder="'+ph+'" style="min-width:'+(w||110)+'px" onchange="lxLiUpdate(\''+x.id+'\',\''+f+'\',this.value)">';
+ return '<h1>LinkedIn leads - open details only</h1>'
+ +'<div class="notice"><b>No scraping. No automation.</b> Paste profile URLs you collected yourself, open each profile manually (Open profile), and type only the public details you can see: name, role, company, location, connections/followers. This app does not fetch LinkedIn pages, send connection requests, or send messages. Name from the URL is only a placeholder - check and edit it.</div>'
+ +'<div class="card"><h2>Bulk paste LinkedIn URLs</h2><p class="small">One profile URL per line (linkedin.com/in/...). Duplicates in the paste, in your LinkedIn leads, are skipped; URLs already in Contacts are matched, not duplicated. Optional list name creates your own private list from this paste.</p>'
+ +'<textarea id="lxLiBulk" rows="6" style="width:100%" placeholder="https://www.linkedin.com/in/person-one&#10;https://www.linkedin.com/in/person-two"></textarea>'
+ +'<div class="row"><input id="lxLiListName" placeholder="Optional: create list named..." style="flex:1"><button class="btn" onclick="lxLiBulkAdd()">Add LinkedIn leads</button></div></div>'
+ +'<div class="row"><input placeholder="Search name, role, company, location, note..." value="'+esc(lxLiSearch)+'" style="flex:1" oninput="lxLiSearch=this.value;render();const e=document.querySelector(\'[data-lxli-search]\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}" data-lxli-search>'
+ +'<select onchange="lxLiStatus=this.value;render()"><option value="">All statuses</option>'+LX_LI_STATUSES.map(st=>'<option value="'+st+'"'+(lxLiStatus===st?' selected':'')+'>'+st+'</option>').join('')+'</select>'
+ +'<select onchange="lxLiListFilter=this.value;render()"><option value="">All lists</option>'+S.lists.filter(L=>(L.linkedinLeadIds||[]).length).map(L=>'<option value="'+L.id+'"'+(lxLiListFilter===L.id?' selected':'')+'>'+esc(L.name)+'</option>').join('')+'</select>'
+ +'<button onclick="lxLiCreateListFromFiltered()">Create list from filtered</button><button onclick="lxLiExport()">Export CSV (max 100)</button></div>'
+ +'<p class="small">'+rows.length+' shown / '+S.linkedinLeads.length+' LinkedIn leads · '+esc(counts)+' · Your LinkedIn leads and lists are private to your account.</p>'
+ +'<div class="card" style="overflow:auto"><table><thead><tr><th>Name</th><th>Role</th><th>Company</th><th>Location</th><th>Connections</th><th>Followers</th><th>Status</th><th>Note</th><th>Profile</th><th></th></tr></thead><tbody>'
+ +(rows.slice(0,500).map(x=>'<tr><td>'+inp(x,'name','Name',130)+(x.contactId?'<div class="small">matched contact</div>':'')+'</td><td>'+inp(x,'title','Role',130)+'</td><td>'+inp(x,'company','Company',130)+'</td><td>'+inp(x,'location','Location',110)+'</td><td>'+inp(x,'connections','e.g. 500+',80)+'</td><td>'+inp(x,'followers','e.g. 1,200',80)+'</td>'
+ +'<td><select onchange="lxLiUpdate(\''+x.id+'\',\'status\',this.value)">'+LX_LI_STATUSES.map(st=>'<option value="'+st+'"'+(x.status===st?' selected':'')+'>'+st+'</option>').join('')+'</select></td>'
+ +'<td>'+inp(x,'note','Note',150)+'</td><td><a target="_blank" rel="noopener" href="'+esc(x.linkedin)+'">Open profile manually</a><div class="small">'+esc(x.linkedin)+'</div></td>'
+ +'<td><button class="danger" onclick="lxLiDelete(\''+x.id+'\')">Remove</button></td></tr>').join('')||'<tr><td colspan="10">No LinkedIn leads yet. Paste URLs above.</td></tr>')
+ +'</tbody></table>'+(rows.length>500?'<p class="small">Showing first 500 rows. Filter or export (max 100) to narrow down.</p>':'')+'</div>'}
 
 let imp=null;
 function parseCSV(text){const rows=[];let row=[],cell='',q=false;for(let i=0;i<text.length;i++){const ch=text[i];
@@ -1123,7 +1196,7 @@ if(S.settings.pinHash){$('#lockScreen').style.display='block';$('#app').style.di
 render();
 </script>
 <script>window.addEventListener('load',()=>{const d=document.createElement('div');d.id='lx-connect';d.innerHTML='<b>Connect</b> <button onclick="lxGmail()">Gmail</button> <button onclick="lxGmailDisconnect&&lxGmailDisconnect()">Disconnect Gmail</button> <a target="_blank" rel="noopener" href="https://outlook.live.com">Outlook</a> <a target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/">LinkedIn</a> <button onclick="lxSignOut&&lxSignOut()">Sign out</button> <button onclick="lxChangePassword&&lxChangePassword()">Change password</button><div class="row" style="margin-top:6px"><input id="lxli" placeholder="LinkedIn profile URL (public details only)"><button onclick="lxLinkedIn()">Add</button></div><div id="lx-gmail-status" class="small">Gmail: Not connected (session only - reconnect after reload)</div><div id="lx-connect-status" class="small"></div>';document.body.appendChild(d)});
-function lxLinkedIn(){const u=document.getElementById('lxli').value.trim();const m=u.match(/linkedin\.com\/in\/([^/?#]+)/i);if(!m){alert('Paste a LinkedIn profile URL like linkedin.com/in/name');return}const url='https://www.linkedin.com/in/'+m[1];if(S.contacts.some(c=>String(c.linkedin||'').toLowerCase().includes('/in/'+m[1].toLowerCase()))){alert('This LinkedIn profile is already in contacts.');return}let name=m[1].replace(/-\d+$/,'').replace(/[-_]+/g,' ').trim().replace(/\b\w/g,c=>c.toUpperCase());name=prompt('Name (public profile)',name)||name;const title=prompt('Role/title (public, blank if unknown)','')||'';const company=prompt('Company (public, blank if unknown)','')||'';const location=prompt('Location (public, blank if unknown)','')||'';S.contacts.unshift({id:'li'+Date.now(),name,title,company,location,linkedin:url,source:'LinkedIn public URL',status:'New'});if(company&&!S.companies.some(c=>lxNorm(c.name)===lxNorm(company)))S.companies.unshift({id:'co'+Date.now(),name:company,location,status:'New',source:'LinkedIn public URL'});save();render();toast('Added '+name+' from public LinkedIn URL')}</script><script type="module">
+function lxLinkedIn(){const u=document.getElementById('lxli').value.trim();if(!u){alert('Paste a LinkedIn profile URL like linkedin.com/in/name');return}if(typeof lxLiAddUrls!=='function'){alert('LinkedIn workflow not loaded yet - reload the app.');return}const r=lxLiAddUrls([u]);document.getElementById('lxli').value='';if(typeof go==='function')go('linkedin');alert(r.added?'Added to LinkedIn leads. Open the profile manually and fill name/role/company/location - no scraping.':r.duplicates?'Already in LinkedIn leads/contacts (duplicate skipped).':'Invalid LinkedIn /in/ URL.')}</script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,onAuthStateChanged,signOut,updatePassword,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {getFirestore,collection,getDocs,doc,setDoc,getDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
@@ -1151,10 +1224,10 @@ const lxUserStateRef=()=>doc(db,'users',lxUser.uid,'appState','state');
 const lxSharedStateRef=()=>doc(db,'companyChunks','appState');
 const lxIsPermDenied=e=>!!e&&(e.code==='permission-denied'||/permission|insufficient/i.test(String(e.message||'')));
 function lxPermMsg(what){return 'Access blocked for '+what+': only owner-approved emails can access LeadXII data. If you were just approved, sign in again / reload. Owner: publish the updated allowlist Firestore rules (firestore-rules-per-user.txt) and add the exact email in Settings > Approved users.'}
-function lxApplyAppState(d){if(!d)return;if(Array.isArray(d.lists))S.lists=d.lists;if(Array.isArray(d.sequences))S.sequences=d.sequences;if(Array.isArray(d.templates))S.templates=d.templates;if(Array.isArray(d.views))S.views=d.views;if(d.settings&&typeof d.settings==='object')S.settings=Object.assign({},S.settings,d.settings);if(d.chunkCounts){lxChunkCounts.contacts=Math.max(lxChunkCounts.contacts||0,d.chunkCounts.contacts||0);lxChunkCounts.companies=Math.max(lxChunkCounts.companies||0,d.chunkCounts.companies||0)}window.lxAppStateLoaded=true}
-function lxAppStatePayload(){return{lists:S.lists||[],sequences:S.sequences||[],templates:S.templates||[],views:S.views||[],settings:S.settings||{},ownerEmail:lxUser?lxUser.email:'',updatedAt:new Date().toISOString()}}
+function lxApplyAppState(d){if(!d)return;if(Array.isArray(d.lists))S.lists=d.lists;if(Array.isArray(d.sequences))S.sequences=d.sequences;if(Array.isArray(d.templates))S.templates=d.templates;if(Array.isArray(d.views))S.views=d.views;if(Array.isArray(d.linkedinLeads))S.linkedinLeads=d.linkedinLeads;if(d.settings&&typeof d.settings==='object')S.settings=Object.assign({},S.settings,d.settings);if(d.chunkCounts){lxChunkCounts.contacts=Math.max(lxChunkCounts.contacts||0,d.chunkCounts.contacts||0);lxChunkCounts.companies=Math.max(lxChunkCounts.companies||0,d.chunkCounts.companies||0)}window.lxAppStateLoaded=true}
+function lxAppStatePayload(){return{lists:S.lists||[],sequences:S.sequences||[],templates:S.templates||[],views:S.views||[],linkedinLeads:S.linkedinLeads||[],settings:S.settings||{},ownerEmail:lxUser?lxUser.email:'',updatedAt:new Date().toISOString()}}
 function lxEmptyUserWorkspace(){/* new user: no SAMPLE, no other user's lists/settings from this browser */
- S.lists=[];S.sequences=[];S.templates=[];S.views=[];
+ S.lists=[];S.sequences=[];S.templates=[];S.views=[];S.linkedinLeads=[];
  const d=(typeof sampleData==='function')?sampleData().settings:{};
  S.settings=Object.assign({},d,{name:'',email:lxUser?lxUser.email:'',mustChangePassword:false,pinHash:''});
  window.lxAppStateLoaded=true}
