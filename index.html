@@ -149,13 +149,24 @@ function lxIsSample(r){return !r||/^sample\b/i.test(String(r.name||'').trim())||
 function lxCleanContacts(rows){const seen=new Set(),ids=new Set(),out=[];(rows||[]).forEach((r,i)=>{if(!r||typeof r!=='object')return;const name=String(r.name||'').trim();if(!name||lxIsSample(r))return;const key=lxNorm(r.linkedin)||lxNorm(r.email)||(lxNorm(name)+'|'+lxNorm(r.company)+'|'+lxNorm(r.title));if(seen.has(key))return;seen.add(key);const id=r.id&&!ids.has(r.id)?r.id:'lx'+out.length;ids.add(id);out.push(Object.assign({},r,{id,name,company:String(r.company||'').trim(),title:String(r.title||'').trim()}))});return out}
 function lxCleanCompanies(rows){const seen=new Set(),ids=new Set(),out=[];(rows||[]).forEach(r=>{if(!r||typeof r!=='object')return;const name=String(r.name||'').trim();if(!name||lxIsSample(r))return;const key=(typeof domainOf==='function'&&domainOf(r.website))||lxNorm(name);if(seen.has(key))return;seen.add(key);const id=r.id&&!ids.has(r.id)?r.id:'co'+out.length;ids.add(id);out.push(Object.assign({},r,{id,name}))});return out}
 function lxDeriveCompanies(contacts){const map=new Map();(contacts||[]).forEach(c=>{const name=String(c.company||'').trim();if(!name)return;const k=lxNorm(name);if(!map.has(k))map.set(k,{id:'co-'+map.size,name,industry:c.industry||'',location:c.location||'',status:'New',source:'Derived from contacts',contactCount:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});map.get(k).contactCount++});return [...map.values()].sort((a,b)=>b.contactCount-a.contactCount||a.name.localeCompare(b.name))}
-function lxCleanState(){if(!S)return;const before=S.contacts.length;S.contacts=lxCleanContacts(S.contacts);let cos=lxCleanCompanies(S.companies);if(!cos.length&&S.contacts.length>2)cos=lxDeriveCompanies(S.contacts);S.companies=cos;if(before!==S.contacts.length)console.info('LeadXII cleaned contacts',before,'->',S.contacts.length)}
+function lxIsSeedSampleList(L){return !!L&&(/^SAMPLE list \(sample\)$/i.test(String(L.name||'').trim())||(/sample data - delete me/i.test(String(L.source||''))&&!(L.companyIds||[]).length&&!(L.contactIds||[]).length))}
+function lxCleanState(){if(!S)return;const before=S.contacts.length;S.contacts=lxCleanContacts(S.contacts);let cos=lxCleanCompanies(S.companies);if(!cos.length&&S.contacts.length>2)cos=lxDeriveCompanies(S.contacts);S.companies=cos;
+ if(!Array.isArray(S.lists))S.lists=[];
+ const hasReal=S.contacts.length>2||S.companies.length>2;
+ S.lists=S.lists.filter(L=>L&&String(L.name||'').trim()&&!(hasReal&&lxIsSeedSampleList(L))).map(L=>Object.assign({},L,{id:L.id||uid(),companyIds:[...new Set(Array.isArray(L.companyIds)?L.companyIds:[])],contactIds:[...new Set(Array.isArray(L.contactIds)?L.contactIds:[])]}));
+ if(S.settings)delete S.settings.gmailConnected; /* Gmail token is session-only; never persist a connected flag */
+ if(before!==S.contacts.length)console.info('LeadXII cleaned contacts',before,'->',S.contacts.length)}
+/* Firebase sync state: keeps header pill + Sync page honest */
+window.lxFirebaseState=window.lxFirebaseState||'';
+function lxSetSyncState(state,msg,ok){window.lxFirebaseState=state||'';
+ try{if(typeof syncCfg==='function'&&typeof saveSyncCfg==='function'){const c=syncCfg();if(msg)c.lastStatus=msg;if(ok)c.lastSyncAt=new Date().toISOString();saveSyncCfg(c)}}catch(e){}
+ if(typeof updatePills==='function')updatePills()}
 
 function save(){try{localStorage.setItem('leadxii_v2',JSON.stringify(S))}catch(e){try{const slim=Object.assign({},S,{contacts:[],companies:[],_slim:true});localStorage.setItem('leadxii_v2',JSON.stringify(slim));if(!window._lxQuotaWarned){window._lxQuotaWarned=true;setTimeout(()=>toast('Browser storage full: contacts/companies load from Firebase, lists/settings saved locally.'),0)}}catch(e2){}}updatePills();if(window.lxSync)lxSync()}
 function load(){try{const r=localStorage.getItem('leadxii_v2');S=r?JSON.parse(r):sampleData()}catch(e){S=sampleData()}const d=sampleData();for(const k in d)if(S[k]===undefined)S[k]=d[k];for(const k in d.settings)if(S.settings[k]===undefined)S.settings[k]=d.settings[k];if(typeof migrateSync==='function')migrateSync();if(typeof migrateIntegrations==='function')migrateIntegrations();lxCleanState();save()}
 function logActivity(type,text){S.activity.unshift({id:uid(),at:new Date().toISOString(),type,text});S.activity=S.activity.slice(0,500)}
 function isOnline(){return navigator.onLine}
-function updatePills(){const n=$('#netPill');if(n){n.textContent=isOnline()?'● Online - online features available':'● Offline - core works, online tasks queue';n.className='pill '+(isOnline()?'on':'off')}const q=$('#queuePill');if(q)q.textContent='Queued tasks: '+(S?S.queue.filter(x=>x.status==='queued'||x.status==='paused').length:0);const sp=$('#syncPill');if(sp&&S&&typeof pendingSyncCount==='function')sp.textContent='Sync pending: '+pendingSyncCount()}
+function updatePills(){const n=$('#netPill');if(n){n.textContent=isOnline()?'● Online - online features available':'● Offline - core works, online tasks queue';n.className='pill '+(isOnline()?'on':'off')}const q=$('#queuePill');if(q)q.textContent='Queued tasks: '+(S?S.queue.filter(x=>x.status==='queued'||x.status==='paused').length:0);const sp=$('#syncPill');if(sp&&S&&typeof pendingSyncCount==='function')sp.textContent=window.lxFirebaseState==='syncing'?'Sync: saving to Firebase...':window.lxFirebaseState==='failed'?'Sync failed - will retry on next save':'Sync pending: '+pendingSyncCount()}
 window.addEventListener('online',()=>{updatePills();toast('Back online. Queued tasks are still queued for your review - nothing was sent automatically.');render()});
 window.addEventListener('offline',()=>{updatePills();toast('Offline. Core keeps working; online tasks will queue.');render()});
 function setTheme(v){S.settings.theme=v;applyTheme();save()}
@@ -669,10 +680,10 @@ function applySyncDataset(ds){migrateSync();const before=syncPayload();
 function pendingSyncCount(){const c=syncCfg();const since=c.lastSyncAt||'';
  let n=0;SYNC_COLLECTIONS.forEach(k=>{(S[k]||[]).forEach(r=>{if(!isSampleRec(r)&&(!since||(r.updatedAt||'')>since))n++})});
  (S.tombstones||[]).forEach(t=>{if(!since||(t.deletedAt||'')>since)n++});return n}
-function syncStatusText(){const c=syncCfg();return (isOnline()?'Online':'Offline')+' - Pending changes: '+pendingSyncCount()+' - Last sync: '+(c.lastSyncAt?c.lastSyncAt.slice(0,16).replace('T',' '):'never')+' - '+esc(c.lastStatus||'')}
+function syncStatusText(){const c=syncCfg();const fb=window.lxFirebaseState==='syncing'?'Firebase: saving...':window.lxFirebaseState==='failed'?'Firebase: last save failed':window.lxLoaded?'Firebase: loaded':'Firebase: not loaded yet';return (isOnline()?'Online':'Offline')+' - '+fb+' - Pending changes: '+pendingSyncCount()+' - Last sync: '+(c.lastSyncAt?c.lastSyncAt.slice(0,16).replace('T',' '):'never')+' - '+esc(c.lastStatus||'')}
 function syncCardHTML(){const c=syncCfg();
  return '<div class="card"><h2>LeadXII Sync</h2>'
- +'<p class="small"><b>How sync works:</b> this app stays offline-first. When online, it syncs with <b>your own sync server</b> on your laptop (same Wi-Fi) or a server you host later. Edison/Muse cannot reach into this offline app directly - the Edison route is the sync package file below: export it, send it to Edison, import the updated file Edison returns.</p>'
+ +'<p class="small"><b>How sync works:</b> when you are signed in, contacts, companies, lists, sequences, templates and settings load from and save to <b>Firebase</b> automatically (a few seconds after each change). The sync server and package file below are optional legacy routes.</p>'
  +'<p><span class="chip">'+syncStatusText()+'</span></p>'
  +'<div class="formgrid"><div><label>Sync server URL (e.g. http://192.168.1.20:8787)</label><input id="syncUrl" value="'+esc(c.url)+'" placeholder="http://LAPTOP-IP:8787"></div>'
  +'<div><label>Sync token (private, stored only on this device)</label><input id="syncToken" type="password" value="'+esc(c.token)+'" placeholder="Same token as server .env"></div>'
@@ -942,22 +953,26 @@ async function lxLoad(){
  let companies=lxCleanCompanies(cr);
  if(!companies.length&&S.contacts.length>2)companies=lxDeriveCompanies(S.contacts);
  if(companies.length)S.companies=companies;
- try{const st=await getDoc(doc(db,'companyChunks','appState'));if(st.exists()){const d=st.data();if(Array.isArray(d.lists)&&d.lists.length)S.lists=d.lists;if(Array.isArray(d.sequences)&&d.sequences.length)S.sequences=d.sequences;if(d.settings)S.settings=Object.assign({},S.settings,d.settings);if(d.chunkCounts)lxChunkCounts=d.chunkCounts;window.lxAppStateLoaded=true}}catch(e){console.warn('appState load',e)}
- lxCleanState();window.lxLoaded=true;
+ try{const st=await getDoc(doc(db,'companyChunks','appState'));if(st.exists()){const d=st.data();if(Array.isArray(d.lists))S.lists=d.lists;if(Array.isArray(d.sequences))S.sequences=d.sequences;if(Array.isArray(d.templates))S.templates=d.templates;if(Array.isArray(d.views))S.views=d.views;if(d.settings)S.settings=Object.assign({},S.settings,d.settings);if(d.chunkCounts){lxChunkCounts.contacts=Math.max(lxChunkCounts.contacts||0,d.chunkCounts.contacts||0);lxChunkCounts.companies=Math.max(lxChunkCounts.companies||0,d.chunkCounts.companies||0)}window.lxAppStateLoaded=true}}catch(e){console.warn('appState load',e)}
+ lxCleanState();window.lxLoaded=true;if(typeof lxSetSyncState==='function')lxSetSyncState('loaded','Loaded from Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
  try{localStorage.setItem('leadxii_v2',JSON.stringify(S))}catch(e){try{localStorage.setItem('leadxii_v2',JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})))}catch(e2){}}
  render();document.getElementById('lx-login')?.remove();
  const el=document.getElementById('lx-connect-status');if(el)el.textContent='Signed in. '+S.contacts.length.toLocaleString()+' contacts, '+S.companies.length.toLocaleString()+' companies loaded.';
  if(S.settings&&S.settings.mustChangePassword){alert('First login: please change your password using Change password (bottom right).')}
 }
 window.lxLoaded=false;
-window.lxSync=()=>{if(!window.lxLoaded||!lxUser||typeof S==="undefined"||!S||S.contacts.length<100)return;clearTimeout(lxTimer);lxTimer=setTimeout(async()=>{try{
+window.lxSync=()=>{if(!window.lxLoaded||!lxUser||typeof S==="undefined"||!S)return;clearTimeout(lxTimer);if(typeof lxSetSyncState==='function')lxSetSyncState('syncing','Saving to Firebase...',false);lxTimer=setTimeout(async()=>{try{
  lxCleanState();
+ if(S.contacts.length<100){ /* anti-wipe guard: never overwrite contact/company chunks from a small/sample workspace, but lists/sequences/settings still persist */
+  await setDoc(doc(db,'companyChunks','appState'),{lists:S.lists||[],sequences:S.sequences||[],templates:S.templates||[],views:S.views||[],settings:S.settings||{},chunkCounts:lxChunkCounts,updatedAt:new Date().toISOString()});
+  if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Lists/sequences/settings saved to Firebase',true);return}
  const writeChunks=async(coll,rows,oldCount)=>{const n=Math.ceil(rows.length/800);for(let i=0;i<n;i++)await setDoc(doc(db,coll,'chunk'+i),{rows:rows.slice(i*800,(i+1)*800)});for(let i=n;i<oldCount;i++)await deleteDoc(doc(db,coll,'chunk'+i));return n};
  lxChunkCounts.contacts=await writeChunks('contactChunks',S.contacts,lxChunkCounts.contacts||0);
  lxChunkCounts.companies=await writeChunks('companyChunks',S.companies,lxChunkCounts.companies||0);
- await setDoc(doc(db,'companyChunks','appState'),{lists:S.lists||[],sequences:S.sequences||[],settings:S.settings||{},chunkCounts:lxChunkCounts,updatedAt:new Date().toISOString()});
+ await setDoc(doc(db,'companyChunks','appState'),{lists:S.lists||[],sequences:S.sequences||[],templates:S.templates||[],views:S.views||[],settings:S.settings||{},chunkCounts:lxChunkCounts,updatedAt:new Date().toISOString()});
+ if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Saved to Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
  const el=document.getElementById('lx-connect-status');if(el)el.textContent='Synced '+new Date().toLocaleTimeString()+' - '+S.contacts.length.toLocaleString()+' contacts, '+S.companies.length.toLocaleString()+' companies.';
-}catch(e){console.error('LeadXII sync failed',e);const el=document.getElementById('lx-connect-status');if(el)el.textContent='Sync failed: '+e.message}},4000)};
+}catch(e){console.error('LeadXII sync failed',e);if(typeof lxSetSyncState==='function')lxSetSyncState('failed','Firebase save failed (changes kept pending): '+e.message,false);const el=document.getElementById('lx-connect-status');if(el)el.textContent='Sync failed: '+e.message}},4000)};
 window.lxLogin=async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,document.getElementById('lx-u').value.trim(),document.getElementById('lx-p').value)}catch(err){document.getElementById('lx-e').textContent=err.message}return false};
 window.lxSignOut=async()=>{if(!confirm('Sign out of LeadXII?'))return;await signOut(auth);location.reload()};
 window.lxChangePassword=async()=>{if(!lxUser){alert('Sign in first.');return}const p=prompt('New password (min 6 characters). You may need to sign in again first if Firebase asks.');if(!p)return;if(p.length<6){alert('Password too short.');return}try{await updatePassword(lxUser,p);S.settings.mustChangePassword=false;save();alert('Password changed.')}catch(e){if(confirm('Firebase needs a recent login ('+e.message+'). Send password reset email to '+lxUser.email+'?')){await sendPasswordResetEmail(auth,lxUser.email);alert('Reset email sent.')}}};
@@ -966,6 +981,6 @@ onAuthStateChanged(auth,u=>{lxUser=u;if(u)lxLoad().catch(e=>{const el=document.g
 <script src="https://accounts.google.com/gsi/client" async defer></script><script>
 window.lxGmail=()=>{const st=document.getElementById('lx-connect-status');
  if(!window.google||!google.accounts||!google.accounts.oauth2){alert('Google sign-in library still loading or blocked. Wait a few seconds, allow pop-ups, then tap Gmail again.');return}
- try{google.accounts.oauth2.initTokenClient({client_id:'1086355502312-4ji38a1v9m6o4o3f0o5a4f3r9v0hq75l.apps.googleusercontent.com',scope:'https://www.googleapis.com/auth/gmail.send',callback:r=>{if(r&&r.access_token){window._lxGmailToken=r.access_token;if(typeof S!=='undefined'){S.settings.gmailConnected=true;save()}if(st)st.textContent='Gmail connected for sending (this browser session).';alert('Gmail connected.')}else{if(st)st.textContent='Gmail not connected.';alert('Gmail not connected: '+((r&&r.error)||'no token returned'))}},error_callback:e=>{if(st)st.textContent='Gmail connect error: '+(e&&e.type||'unknown');alert('Gmail connect failed: '+((e&&(e.message||e.type))||'unknown')+'. Only the approved test account can connect while the app is in Testing.')}}).requestAccessToken({prompt:'consent'})}catch(e){alert('Gmail connect failed: '+e.message)}};
+ try{google.accounts.oauth2.initTokenClient({client_id:'1086355502312-4ji38a1v9m6o4o3f0o5a4f3r9v0hq75l.apps.googleusercontent.com',scope:'https://www.googleapis.com/auth/gmail.send',callback:r=>{if(r&&r.access_token){window._lxGmailToken=r.access_token;window._lxGmailConnectedAt=new Date().toISOString();if(st)st.textContent='Gmail connected for sending (this browser session only - reconnect after reload).';alert('Gmail connected for this session.')}else{if(st)st.textContent='Gmail not connected.';alert('Gmail not connected: '+((r&&r.error)||'no token returned'))}},error_callback:e=>{if(st)st.textContent='Gmail connect error: '+(e&&e.type||'unknown');alert('Gmail connect failed: '+((e&&(e.message||e.type))||'unknown')+'. Only the approved test account can connect while the app is in Testing.')}}).requestAccessToken({prompt:'consent'})}catch(e){alert('Gmail connect failed: '+e.message)}};
 </script></body>
 </html>
