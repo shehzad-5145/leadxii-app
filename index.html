@@ -157,24 +157,55 @@ settings:{name:'Shehzad Shah',email:'',language:'English',dateFormat:'YYYY-MM-DD
 /* ===== v3 data cleaning helpers ===== */
 function lxNorm(v){return String(v==null?'':v).trim().toLowerCase().replace(/\s+/g,' ')}
 function lxIsSample(r){return !r||/^sample\b/i.test(String(r.name||'').trim())||/sample data - delete me/i.test(String(r.source||''))}
-function lxCleanContacts(rows){const seen=new Set(),ids=new Set(),out=[];(rows||[]).forEach((r,i)=>{if(!r||typeof r!=='object')return;const name=String(r.name||'').trim();if(!name||lxIsSample(r))return;const key=lxNorm(r.linkedin)||lxNorm(r.email)||(lxNorm(name)+'|'+lxNorm(r.company)+'|'+lxNorm(r.title));if(seen.has(key))return;seen.add(key);const id=r.id&&!ids.has(r.id)?r.id:'lx'+out.length;ids.add(id);out.push(Object.assign({},r,{id,name,company:String(r.company||'').trim(),title:String(r.title||'').trim()}))});return out}
-function lxCleanCompanies(rows){const seen=new Set(),ids=new Set(),out=[];(rows||[]).forEach(r=>{if(!r||typeof r!=='object')return;const name=String(r.name||'').trim();if(!name||lxIsSample(r))return;const key=(typeof domainOf==='function'&&domainOf(r.website))||lxNorm(name);if(seen.has(key))return;seen.add(key);const id=r.id&&!ids.has(r.id)?r.id:'co'+out.length;ids.add(id);out.push(Object.assign({},r,{id,name}))});return out}
+function lxCleanContacts(rows){const seen=new Set(),ids=new Set(),out=[];(rows||[]).forEach((r,i)=>{if(!r||typeof r!=='object')return;const name=String(r.name||'').trim();if(!name||lxIsSample(r))return;const key=lxNorm(r.linkedin)||lxNorm(r.email)||(lxNorm(name)+'|'+lxNorm(r.company)+'|'+lxNorm(r.title));if(seen.has(key))return;seen.add(key);const id=r.id&&!ids.has(r.id)?r.id:'lx'+out.length;ids.add(id);if(r.id!==id)r.id=id;if(r.name!==name)r.name=name;const _co=String(r.company||'').trim(),_ti=String(r.title||'').trim();if(r.company!==_co)r.company=_co;if(r.title!==_ti)r.title=_ti;out.push(r)});return out}
+function lxCleanCompanies(rows){const seen=new Set(),ids=new Set(),out=[];(rows||[]).forEach(r=>{if(!r||typeof r!=='object')return;const name=String(r.name||'').trim();if(!name||lxIsSample(r))return;const key=(typeof domainOf==='function'&&domainOf(r.website))||lxNorm(name);if(seen.has(key))return;seen.add(key);const id=r.id&&!ids.has(r.id)?r.id:'co'+out.length;ids.add(id);if(r.id!==id)r.id=id;if(r.name!==name)r.name=name;out.push(r)});return out}
 function lxDeriveCompanies(contacts){const map=new Map();(contacts||[]).forEach(c=>{const name=String(c.company||'').trim();if(!name)return;const k=lxNorm(name);if(!map.has(k))map.set(k,{id:'co-'+map.size,name,industry:c.industry||'',location:c.location||'',status:'New',source:'Derived from contacts',contactCount:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});map.get(k).contactCount++});return [...map.values()].sort((a,b)=>b.contactCount-a.contactCount||a.name.localeCompare(b.name))}
 function lxIsSeedSampleList(L){return !!L&&(/^SAMPLE list \(sample\)$/i.test(String(L.name||'').trim())||(/sample data - delete me/i.test(String(L.source||''))&&!(L.companyIds||[]).length&&!(L.contactIds||[]).length))}
-function lxCleanState(){if(!S)return;const before=S.contacts.length;S.contacts=lxCleanContacts(S.contacts);let cos=lxCleanCompanies(S.companies);if(!cos.length&&S.contacts.length>2)cos=lxDeriveCompanies(S.contacts);S.companies=cos;
+function lxCleanState(){if(!S)return;const _ck=window.lxDataVersion+'|'+S.contacts.length+'|'+S.companies.length;if(window._lxCleanKey===_ck&&S.contacts.length>2000)return;window._lxCleanKey=_ck;const before=S.contacts.length;S.contacts=lxCleanContacts(S.contacts);let cos=lxCleanCompanies(S.companies);if(!cos.length&&S.contacts.length>2)cos=lxDeriveCompanies(S.contacts);S.companies=cos;
  if(!Array.isArray(S.lists))S.lists=[];
  const hasReal=S.contacts.length>2||S.companies.length>2;
  S.lists=S.lists.filter(L=>L&&String(L.name||'').trim()&&!(hasReal&&lxIsSeedSampleList(L))).map(L=>Object.assign({},L,{id:L.id||uid(),companyIds:[...new Set(Array.isArray(L.companyIds)?L.companyIds:[])],contactIds:[...new Set(Array.isArray(L.contactIds)?L.contactIds:[])],linkedinLeadIds:[...new Set(Array.isArray(L.linkedinLeadIds)?L.linkedinLeadIds:[])]}));
   if(typeof lxCleanLinkedInLeads==='function')S.linkedinLeads=lxCleanLinkedInLeads(S.linkedinLeads);else if(!Array.isArray(S.linkedinLeads))S.linkedinLeads=[];
  if(S.settings)delete S.settings.gmailConnected; /* Gmail token is session-only; never persist a connected flag */
  if(before!==S.contacts.length)console.info('LeadXII cleaned contacts',before,'->',S.contacts.length)}
+/* ===== Scale (108k contacts): dirty-chunk tracking, search cache, stats cache =====
+   save() alone = appState only. Contact/company writes happen ONLY when marked dirty,
+   and then only the affected 2000-row chunks (or all chunks if layout/delete/import shifts rows). */
+window.lxChunkSize=2000;
+window.lxDirty={appState:false,contactAll:false,companyAll:false,contactChunks:new Set(),companyChunks:new Set()};
+window.lxDataVersion=0;window.lxDirtyGen=0;
+function lxMarkDirty(kind,index){window.lxDataVersion++;if(kind==='appState'){window.lxDirty.appState=true;return}
+ const allKey=kind+'All',setKey=kind+'Chunks';
+ if(index==null||index<0){window.lxDirty[allKey]=true;return}
+ window.lxDirty[setKey].add(Math.floor(index/window.lxChunkSize))}
+function lxMarkDirtyById(kind,id){const arr=kind==='company'?S.companies:S.contacts;lxMarkDirty(kind,arr.findIndex(r=>r.id===id))}
+function lxClearDirty(){window.lxDirty={appState:false,contactAll:false,companyAll:false,contactChunks:new Set(),companyChunks:new Set()}}
+const _lxSearchCache=new WeakMap();
+function lxHaystack(r,fields){const hit=_lxSearchCache.get(r);const stamp=r.updatedAt||'';
+ if(hit&&hit.stamp===stamp)return hit.text;
+ let text='';for(const k of fields){const v=r[k];if(v)text+=String(v).toLowerCase()+' '}
+ _lxSearchCache.set(r,{stamp,text});return text}
+let _lxStatsCache=null;
+function lxDashboardStats(){const key=window.lxDataVersion+'|'+S.contacts.length+'|'+S.companies.length+'|'+today();
+ if(_lxStatsCache&&_lxStatsCache.key===key)return _lxStatsCache.val;
+ const weekISO=new Date(Date.now()-7*864e5).toISOString(),todayStr=today();
+ let qualified=0,fresh=0,enriched=0,verified=0,sig=0,dm=0,follow=0;
+ for(const x of S.companies){if(low(x.status)==='qualified')qualified++;if((x.createdAt||'')>weekISO)fresh++;
+  if(x.enrichedAt&&x.enrichedAt>weekISO)enriched++;if(x.email&&low(x.emailStatus)==='verified')verified++;
+  if(has(x.buyingIntent)||has(x.signals))sig++;if(x.followUpDate&&x.followUpDate<=todayStr)follow++}
+ for(const x of S.contacts){if(low(x.status)==='qualified')qualified++;if((x.createdAt||'')>weekISO)fresh++;
+  if(x.email&&low(x.emailStatus)==='verified')verified++;
+  if(/yes|decision|ceo|founder|owner/i.test((x.decisionMaker||'')+' '+(x.title||'')))dm++;
+  if(x.followUpDate&&x.followUpDate<=todayStr)follow++}
+ const val={qualified,fresh,enriched,verified,sig,dm,follow};
+ _lxStatsCache={key,val};return val}
 /* Firebase sync state: keeps header pill + Sync page honest */
 window.lxFirebaseState=window.lxFirebaseState||'';
 function lxSetSyncState(state,msg,ok){window.lxFirebaseState=state||'';
  try{if(typeof syncCfg==='function'&&typeof saveSyncCfg==='function'){const c=syncCfg();if(msg)c.lastStatus=msg;if(ok)c.lastSyncAt=new Date().toISOString();saveSyncCfg(c)}}catch(e){}
  if(typeof updatePills==='function')updatePills()}
 
-function save(){const _k=window.lxStorageKey||'leadxii_v2';try{localStorage.setItem(_k,JSON.stringify(S))}catch(e){try{const slim=Object.assign({},S,{contacts:[],companies:[],_slim:true});localStorage.setItem(_k,JSON.stringify(slim));if(!window._lxQuotaWarned){window._lxQuotaWarned=true;setTimeout(()=>toast('Browser storage full: contacts/companies load from Firebase, lists/settings saved locally.'),0)}}catch(e2){}}updatePills();if(window.lxSync)lxSync()}
+function save(){window.lxDirty.appState=true;window.lxDirtyGen++;const _k=window.lxStorageKey||'leadxii_v2';try{if(S.contacts.length+S.companies.length>20000){localStorage.setItem(_k,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})))}else localStorage.setItem(_k,JSON.stringify(S))}catch(e){try{localStorage.setItem(_k,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})));if(!window._lxQuotaWarned){window._lxQuotaWarned=true;setTimeout(()=>toast('Browser storage full: contacts/companies load from Firebase, lists/settings saved locally.'),0)}}catch(e2){}}updatePills();if(window.lxSync)lxSync()}
 function load(){try{const r=localStorage.getItem('leadxii_v2');S=r?JSON.parse(r):sampleData()}catch(e){S=sampleData()}const d=sampleData();for(const k in d)if(S[k]===undefined)S[k]=d[k];for(const k in d.settings)if(S.settings[k]===undefined)S.settings[k]=d.settings[k];if(typeof migrateSync==='function')migrateSync();if(typeof migrateIntegrations==='function')migrateIntegrations();lxCleanState();save()}
 function logActivity(type,text){S.activity.unshift({id:uid(),at:new Date().toISOString(),type,text});S.activity=S.activity.slice(0,500)}
 function isOnline(){return navigator.onLine}
@@ -193,19 +224,19 @@ function render(){renderNav();updatePills();const v=$('#view');const fn={dashboa
 function globalSearchGo(){const q=low($('#globalSearch').value).trim();if(!q)return;filters.company={q};filters.contact={q};go('companies');toast('Global search applied to Companies. Switch to Contacts to see matching contacts.')}
 function metric(label,val){return '<div class="metric"><b>'+esc(val)+'</b><span>'+esc(label)+'</span></div>'}
 function vDashboard(){const c=S.companies,k=S.contacts,week=Date.now()-7*864e5;
-const qualified=c.filter(x=>low(x.status)==='qualified').length+k.filter(x=>low(x.status)==='qualified').length;
-const fresh=c.concat(k).filter(x=>new Date(x.createdAt||0).getTime()>week).length;
-const enriched=c.filter(x=>x.enrichedAt&&new Date(x.enrichedAt).getTime()>week).length;
-const verified=c.concat(k).filter(x=>low(x.emailStatus)==='verified'&&has(x.email)).length;
-const sig=c.filter(x=>has(x.buyingIntent)||has(x.signals)).length;
-const dm=k.filter(x=>/yes|decision|ceo|founder|owner/i.test((x.decisionMaker||'')+' '+(x.title||''))).length;
-const follow=c.concat(k).filter(x=>has(x.followUpDate)&&x.followUpDate<=today()).length;
+const _st=lxDashboardStats(),qualified=_st.qualified;
+const fresh=_st.fresh;
+const enriched=_st.enriched;
+const verified=_st.verified;
+const sig=_st.sig;
+const dm=_st.dm;
+const follow=_st.follow;
 const sent=S.emails.filter(x=>x.status==='sent-manual'||x.status==='sent').length,replies=S.emails.filter(x=>x.status==='replied').length;
 return '<h1>Dashboard</h1><p class="small">Entire prospecting operation. Contacts/companies/lists/sequences/settings sync via Firebase after login.</p>'
 +'<div class="row"><button class="btn" onclick="go(\'import\')">Import real data</button><button onclick="go(\'ask\')">Ask LeadXII</button><button onclick="deleteSamples()">Delete sample records</button><button onclick="backupJSON()">Download JSON backup</button></div>'
 +'<div class="grid" style="margin-top:12px">'+metric('Total companies',c.length)+metric('Total contacts',k.length)+metric('Total qualified leads',qualified)+metric('New leads (7 days)',fresh)+metric('Recently enriched companies',enriched)+metric('Verified business emails',verified)+metric('Companies with buying signals',sig)+metric('Decision-makers',dm)+metric('Pending follow-ups (due)',follow)+metric('Emails sent (manual log)',sent)+metric('Replies received',replies)+metric('Import activity',S.importHistory.length)+metric('Export activity',S.exportHistory.length)+metric('AI agent activity',S.activity.filter(a=>a.type==='agent').length)+metric('Research credits remaining (placeholder)',S.billing.aiCredits||0)+metric('Queued online tasks',S.queue.filter(q=>q.status==='queued').length)+'</div>'
 +'<h2>Email &amp; integrations</h2>'+gmailDashCard()+'<h2>Sync</h2>'+syncCardHTML()+'<h2>Background task queue</h2>'+queueTable()+'<h2>Recent activity / notifications</h2><div class="card">'+(S.activity.slice(0,20).map(a=>'<div><span class="small">'+esc((a.at||'').slice(0,16).replace('T',' '))+'</span> <span class="chip">'+esc(a.type)+'</span> '+esc(a.text)+'</div>').join('')||'No activity yet')+'</div>'}
-function deleteSamples(){if(!confirm('Delete all records labelled SAMPLE?'))return;S.companies=S.companies.filter(x=>!/SAMPLE/i.test(x.name+' '+(x.source||'')));S.contacts=S.contacts.filter(x=>!/SAMPLE/i.test(x.name+' '+(x.source||'')));S.lists=S.lists.filter(x=>!/SAMPLE/i.test(x.name));logActivity('data','Deleted sample records');save();render()}
+function deleteSamples(){if(!confirm('Delete all records labelled SAMPLE?'))return;S.companies=S.companies.filter(x=>!/SAMPLE/i.test(x.name+' '+(x.source||'')));S.contacts=S.contacts.filter(x=>!/SAMPLE/i.test(x.name+' '+(x.source||'')));S.lists=S.lists.filter(x=>!/SAMPLE/i.test(x.name));logActivity('data','Deleted sample records');lxMarkDirty('contact');lxMarkDirty('company');save();render()}
 function queueTable(){if(!S.queue.length)return '<div class="card">No queued tasks. Online research/email tasks created offline will wait here - never silently lost.</div>';
 return '<div class="tablewrap"><table><tr><th>Created</th><th>Task</th><th>Detail</th><th>Status</th><th>Action</th></tr>'+S.queue.map(q=>'<tr><td>'+esc((q.at||'').slice(0,16).replace('T',' '))+'</td><td>'+esc(q.kind)+'</td><td>'+esc(q.detail)+'</td><td>'+esc(q.status)+'</td><td><button onclick="queueDone(\''+q.id+'\')">Mark done</button> <button class="danger" onclick="queueRemove(\''+q.id+'\')">Remove</button></td></tr>').join('')+'</table></div><p class="small">Queued online tasks do not run by themselves. When online and a real provider is connected, review and run them; otherwise mark done/remove. Nothing is faked as researched or sent.</p>'}
 function queueTask(kind,detail){S.queue.unshift({id:uid(),at:new Date().toISOString(),kind,detail,status:'queued'});logActivity('queue','Queued: '+kind+' - '+detail);save();updatePills()}
@@ -247,7 +278,7 @@ function containsAny(val,csv){if(!has(csv))return true;return csv.split(',').map
 function ynOk(present,v){return !v||(v==='yes'?present:!present)}
 function socialCount(c){return ['linkedin','facebook','twitter','instagram','youtube','reddit','tiktok','github'].filter(k=>has(c[k])).length}
 function profileComplete(kind,r){const req=kind==='company'?['name','website','industry','email','linkedin','location']:['name','title','company','email','linkedin','location'];return req.every(k=>has(r[k]))}
-function matchCompany(c,f){const all=low(Object.values(c).join(' '));
+function matchCompany(c,f){const all=f.q?lxHaystack(c,['name','website','industry','location','country','city','email','linkedin','status','tags','employees','foundedYear']):'';/* q uses cached limited-field haystack */
 if(f.q&&!all.includes(low(f.q)))return false;
 if(f.name){const n=low(c.name),t=low(f.name);if(f.nameMode==='equals'&&n!==t)return false;if(f.nameMode==='excludes'&&n.includes(t))return false;if((!f.nameMode||f.nameMode==='contains')&&!n.includes(t))return false}
 if(f.domain){const d=domainOf(c.website);if(f.domainMode==='exact'?d!==domainOf(f.domain):!d.includes(low(f.domain)))return false}
@@ -289,7 +320,7 @@ if(f.confidenceMin&&!(numOf(c.confidence)>=+f.confidenceMin))return false;
 if(!containsAny(c.verificationStatus,f.verificationStatus))return false;
 if(!containsAny(c.status,f.status))return false;if(!containsAny(c.priority,f.priority))return false;if(!containsAny(c.tags,f.tags))return false;
 return true}
-function matchContact(c,f){const all=low(Object.values(c).join(' '));if(f.q&&!all.includes(low(f.q)))return false;
+function matchContact(c,f){if(f.q&&!lxHaystack(c,['name','title','company','email','linkedin','location','industry','status','tags']).includes(low(f.q)))return false;
 if(!containsAny(c.company,f.company))return false;if(f.domain&&!domainOf(c.companyWebsite).includes(low(f.domain)))return false;if(!containsAny(c.industry,f.industry))return false;
 for(const k of['country','state','city','timezone','location'])if(f[k]&&!low(c[k]+' '+c.location).includes(low(f[k])))return false;
 if(f.emailStatus){const t=low(f.emailStatus);if(t==='available'&&!has(c.email))return false;else if(t==='missing'&&has(c.email))return false;else if(['verified','unverified','invalid'].includes(t)&&low(c.emailStatus)!==t)return false}
@@ -303,7 +334,7 @@ if(f.activity&&!low(c.recentActivity+' '+c.publications+' '+c.hiring).includes(l
 if(!ynOk(profileComplete('contact',c),f.profileComplete))return false;
 if(f.confidenceMin&&!(numOf(c.confidence)>=+f.confidenceMin))return false;
 if(!containsAny(c.status,f.status))return false;if(!containsAny(c.priority,f.priority))return false;if(!containsAny(c.tags,f.tags))return false;return true}
-function filtered(kind){let rows=(kind==='company'?S.companies:S.contacts).filter(r=>kind==='company'?matchCompany(r,filters.company):matchContact(r,filters.contact));
+function filtered(kind){const src=kind==='company'?S.companies:S.contacts,f=kind==='company'?filters.company:filters.contact;let rows=Object.keys(f).some(k=>has(f[k]))?src.filter(r=>kind==='company'?matchCompany(r,f):matchContact(r,f)):src;
 if(listFilter){const L=S.lists.find(x=>x.id===listFilter);if(L){const ids=new Set(kind==='company'?L.companyIds:L.contactIds);rows=rows.filter(r=>ids.has(r.id))}}return rows}
 
 function cellVal(v){if(!has(v))return '<span class="small">-</span>';const s=String(v);if(/^https?:\/\//i.test(s))return '<a href="'+esc(s)+'" target="_blank" rel="noopener">'+esc(s.replace(/^https?:\/\/(www\.)?/,''))+'</a>';if(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s))return '<a href="mailto:'+esc(s)+'">'+esc(s)+'</a>';return esc(s)}
@@ -323,17 +354,17 @@ return '<h1>'+title+'</h1><p class="small">'+rows.length+' shown / '+(kind==='co
 +'<select id="bulkList"><option value="">Add/move to list...</option>'+S.lists.map(L=>'<option value="'+L.id+'">'+esc(L.name)+'</option>').join('')+'</select>'
 +'<button onclick="bulkApply(\''+kind+'\')">Apply bulk edit/tag/list</button><button class="danger" onclick="bulkDelete(\''+kind+'\')">Delete selected</button></div></div>'
 +'<div class="tablewrap"><table><tr><th></th>'+cols.map(k=>'<th>'+esc(fieldLabel(kind,k))+'</th>').join('')+'<th>Actions</th></tr>'
-+rows.slice(0,500).map(r=>'<tr><td><input type="checkbox" '+(sel[kind].has(r.id)?'checked':'')+' onchange="toggleSel(\''+kind+'\',\''+r.id+'\',this.checked)"></td>'
++rows.slice(0,100).map(r=>'<tr><td><input type="checkbox" '+(sel[kind].has(r.id)?'checked':'')+' onchange="toggleSel(\''+kind+'\',\''+r.id+'\',this.checked)"></td>'
 +cols.map(k=>'<td>'+cellVal(r[k])+'</td>').join('')
 +'<td style="white-space:nowrap"><button onclick="viewRecord(\''+kind+'\',\''+r.id+'\')">View</button> <button onclick="editRecord(\''+kind+'\',\''+r.id+'\')">Edit</button> <button class="danger" onclick="delRecord(\''+kind+'\',\''+r.id+'\')">Delete</button></td></tr>').join('')
-+'</table></div>'+(rows.length>500?'<p class="small">Showing first 500 rows for speed. Filter or export to see all '+rows.length+'.</p>':'')}
++'</table></div>'+(rows.length>100?'<p class="small">Showing first 100 of '+rows.length.toLocaleString()+' rows for speed. Search/filter to narrow down. Export limit stays 100 contacts / 150 companies.</p>':'')}
 function toggleSel(kind,id,on){on?sel[kind].add(id):sel[kind].delete(id);render()}
-function bulkSelectAll(kind){filtered(kind).forEach(r=>sel[kind].add(r.id));render()}
+function bulkSelectAll(kind){filtered(kind).slice(0,100).forEach(r=>sel[kind].add(r.id));toast('Selected first 100 shown');render()}
 function bulkApply(kind){if(!sel[kind].size)return toast('Select records first');const st=$('#bulkStatus').value,pr=$('#bulkPriority').value,tag=$('#bulkTag').value.trim(),fu=$('#bulkFollow').value,listId=$('#bulkList').value;
-(kind==='company'?S.companies:S.contacts).forEach(r=>{if(!sel[kind].has(r.id))return;if(st)r.status=st;if(pr)r.priority=pr;if(fu)r.followUpDate=fu;if(tag)r.tags=(has(r.tags)?r.tags+', ':'')+tag;r.updatedAt=new Date().toISOString()});
+(kind==='company'?S.companies:S.contacts).forEach((r,_i)=>{if(!sel[kind].has(r.id))return;lxMarkDirty(kind,_i);if(st)r.status=st;if(pr)r.priority=pr;if(fu)r.followUpDate=fu;if(tag)r.tags=(has(r.tags)?r.tags+', ':'')+tag;r.updatedAt=new Date().toISOString()});
 if(listId){const L=S.lists.find(x=>x.id===listId);const key=kind==='company'?'companyIds':'contactIds';sel[kind].forEach(id=>{if(!L[key].includes(id))L[key].push(id)});L.updatedAt=new Date().toISOString()}
 logActivity('bulk','Bulk edit '+sel[kind].size+' '+kind+' records');save();toast('Bulk update applied');render()}
-function bulkDelete(kind){if(!sel[kind].size||!confirm('Delete '+sel[kind].size+' selected records? Deletes will sync.'))return;sel[kind].forEach(id=>tombstone(kind==='company'?'companies':'contacts',id));if(kind==='company')S.companies=S.companies.filter(r=>!sel.company.has(r.id));else S.contacts=S.contacts.filter(r=>!sel.contact.has(r.id));sel[kind].clear();save();render()}
+function bulkDelete(kind){if(!sel[kind].size||!confirm('Delete '+sel[kind].size+' selected records? Deletes will sync.'))return;sel[kind].forEach(id=>tombstone(kind==='company'?'companies':'contacts',id));if(kind==='company')S.companies=S.companies.filter(r=>!sel.company.has(r.id));else S.contacts=S.contacts.filter(r=>!sel.contact.has(r.id));sel[kind].clear();lxMarkDirty(kind);save();render()}
 function addCustomField(kind){const n=prompt('Custom field name (letters/numbers)');if(!n)return;const k=n.replace(/[^a-zA-Z0-9]/g,'');if(!k||allFields(kind).some(f=>f[0]===k))return toast('Invalid or duplicate field');S.customFields[kind].push(k);S.columns[kind].push(k);save();render()}
 function closeModal(){$('#modalRoot').innerHTML=''}
 function viewRecord(kind,id){const r=(kind==='company'?S.companies:S.contacts).find(x=>x.id===id);if(!r)return;
@@ -348,8 +379,8 @@ function saveRecord(kind,id){const arr=kind==='company'?S.companies:S.contacts;l
 allFields(kind).forEach(f=>{const el=document.getElementById('ef_'+f[0]);if(el)r[f[0]]=el.value.trim()});
 if(!has(r.name))return toast('Name is required');
 if(kind==='contact'&&!has(r.firstName)){const p=r.name.split(' ');r.firstName=p[0];if(p.length>1)r.lastName=p.slice(1).join(' ')}
-r.updatedAt=new Date().toISOString();if(!id)arr.unshift(r);logActivity('data',(id?'Edited ':'Added ')+kind+' '+r.name);save();closeModal();render()}
-function delRecord(kind,id){if(!confirm('Delete this record? The delete will sync to your other devices.'))return;tombstone(kind==='company'?'companies':'contacts',id);if(kind==='company')S.companies=S.companies.filter(r=>r.id!==id);else S.contacts=S.contacts.filter(r=>r.id!==id);save();render()}
+r.updatedAt=new Date().toISOString();if(!id)arr.unshift(r);lxMarkDirty(kind,id?arr.indexOf(r):null);logActivity('data',(id?'Edited ':'Added ')+kind+' '+r.name);save();closeModal();render()}
+function delRecord(kind,id){if(!confirm('Delete this record? The delete will sync to your other devices.'))return;tombstone(kind==='company'?'companies':'contacts',id);if(kind==='company')S.companies=S.companies.filter(r=>r.id!==id);else S.contacts=S.contacts.filter(r=>r.id!==id);lxMarkDirty(kind);save();render()}
 function vLeads(){return '<h1>Leads - prospect lists</h1><p class="small">Create custom lists, add companies/contacts from their tables (bulk actions), move leads between lists, save filtered lists and custom views from Companies/Contacts filters.</p>'
 +'<div class="row"><input id="newListName" placeholder="New list name"><button class="btn" onclick="createList()">Create list</button><button onclick="go(\'companies\')">Companies</button><button onclick="go(\'contacts\')">Contacts</button></div>'
 +S.lists.map(L=>'<div class="card"><div class="row"><b style="flex:1">'+esc(L.name)+'</b><span class="chip">'+L.companyIds.length+' companies</span><span class="chip">'+L.contactIds.length+' contacts</span>'+((L.linkedinLeadIds||[]).length?'<span class="chip">'+L.linkedinLeadIds.length+' LinkedIn leads</span>':'')
@@ -430,7 +461,7 @@ function vLinkedIn(){S.linkedinLeads=lxCleanLinkedInLeads(S.linkedinLeads||[]);c
  +'<button onclick="lxLiCreateListFromFiltered()">Create list from filtered</button><button onclick="lxLiExport()">Export CSV (max 100)</button></div>'
  +'<p class="small">'+rows.length+' shown / '+S.linkedinLeads.length+' LinkedIn leads · '+esc(counts)+' · Your LinkedIn leads and lists are private to your account.</p>'
  +'<div class="card" style="overflow:auto"><table><thead><tr><th>Name</th><th>Role</th><th>Company</th><th>Location</th><th>Connections</th><th>Followers</th><th>Status</th><th>Note</th><th>Profile</th><th></th></tr></thead><tbody>'
- +(rows.slice(0,500).map(x=>'<tr><td>'+inp(x,'name','Name',130)+(x.contactId?'<div class="small">matched contact</div>':'')+'</td><td>'+inp(x,'title','Role',130)+'</td><td>'+inp(x,'company','Company',130)+'</td><td>'+inp(x,'location','Location',110)+'</td><td>'+inp(x,'connections','e.g. 500+',80)+'</td><td>'+inp(x,'followers','e.g. 1,200',80)+'</td>'
+ +(rows.slice(0,100).map(x=>'<tr><td>'+inp(x,'name','Name',130)+(x.contactId?'<div class="small">matched contact</div>':'')+'</td><td>'+inp(x,'title','Role',130)+'</td><td>'+inp(x,'company','Company',130)+'</td><td>'+inp(x,'location','Location',110)+'</td><td>'+inp(x,'connections','e.g. 500+',80)+'</td><td>'+inp(x,'followers','e.g. 1,200',80)+'</td>'
  +'<td><select onchange="lxLiUpdate(\''+x.id+'\',\'status\',this.value)">'+LX_LI_STATUSES.map(st=>'<option value="'+st+'"'+(x.status===st?' selected':'')+'>'+st+'</option>').join('')+'</select></td>'
  +'<td>'+inp(x,'note','Note',150)+'</td><td><a target="_blank" rel="noopener" href="'+esc(x.linkedin)+'">Open profile manually</a><div class="small">'+esc(x.linkedin)+'</div></td>'
  +'<td><button class="danger" onclick="lxLiDelete(\''+x.id+'\')">Remove</button></td></tr>').join('')||'<tr><td colspan="10">No LinkedIn leads yet. Paste URLs above.</td></tr>')
@@ -449,20 +480,21 @@ const C={companyname:'company:name',company:'company:name',organisation:'company
 if(isOutreach){C.employees='contact:employees';C.foundedyear='contact:foundedYear'}
 return headers.map(h=>C[normH(h)]||'ignore')}
 function vImport(){return '<h1>Import Center</h1><p class="small">Works offline. CSV and XLSX (SheetJS library is embedded in this file - no internet needed). Your MSP sheet and outreach sheet headers are auto-detected, including Facebook, X / Twitter, Instagram and YouTube. Re-import merges/updates non-blank fields by default - it does not skip existing names and lose socials.</p>'
-+'<div class="drop" id="dropZone"><b>Drag &amp; drop CSV / XLSX here</b><br><br><input type="file" id="impFile" accept=".csv,.xlsx,.xls,.tsv,.txt"><p class="small">Company records, contact records, or mixed company+contact datasets.</p></div><div id="impArea">'+(imp?importPreviewHTML():'')+'</div>'
++'<div class="drop" id="dropZone"><b>Drag &amp; drop CSV / XLSX here</b><br><br><input type="file" id="impFile" accept=".csv,.xlsx,.xls,.tsv,.txt,.json"><p class="small">Company records, contact records, or mixed company+contact datasets.</p></div><div id="impArea">'+(imp?importPreviewHTML():'')+'</div>'
++'<div class="card"><h2>Import Google Sheet</h2><p class="small">Paste the sheet link. Works in-app if the sheet is shared as <b>Anyone with the link can view</b> (one tab at a time - the gid in the link picks the tab). Private sheet? In Google Sheets use File &gt; Download &gt; CSV for each tab, or import the cleaned CSV/JSON file above. Import runs in batches of 2,000 with progress and dedupe - 108k rows is OK, keep this tab open.</p><div class="row"><input id="gsUrl" style="flex:1" placeholder="https://docs.google.com/spreadsheets/d/.../edit?gid=0"><button class="btn" onclick="importGoogleSheet()">Import Google Sheet tab</button></div><div id="gsStatus"></div></div>'
 +'<h2>Import history</h2><div class="card">'+(S.importHistory.slice(0,20).map(h=>'<div>'+esc((h.at||'').slice(0,16).replace('T',' '))+' - '+esc(h.file)+' - '+esc(h.summary)+'</div>').join('')||'No imports yet')+'</div>'}
 function bindImport(){const dz=$('#dropZone'),fi=$('#impFile');if(!dz)return;
 dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
 dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');if(e.dataTransfer.files[0])readImportFile(e.dataTransfer.files[0])});
 fi.addEventListener('change',()=>{if(fi.files[0])readImportFile(fi.files[0])})}
-function readImportFile(file){const isX=/\.xlsx?$/i.test(file.name);const rd=new FileReader();
+function readImportFile(file){const isX=/\.xlsx?$/i.test(file.name),isJ=/\.json$/i.test(file.name);const rd=new FileReader();
 rd.onload=()=>{try{let rows;
 if(isX){if(typeof XLSX==='undefined')throw new Error('Embedded XLSX library missing');const wb=XLSX.read(rd.result,{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''})}
-else rows=parseCSV(String(rd.result));
+else if(isJ){const d=JSON.parse(String(rd.result));const arr=Array.isArray(d)?d:(d.contacts||d.rows||[]);if(!arr.length)throw new Error('JSON has no rows');const keys=[];const seenK=new Set();arr.slice(0,200).forEach(o=>Object.keys(o||{}).forEach(k=>{if(!seenK.has(k)){seenK.add(k);keys.push(k)}}));rows=[keys].concat(arr.map(o=>keys.map(k=>o&&o[k]!=null?o[k]:'')))}else rows=parseCSV(String(rd.result));
 rows=rows.filter(r=>r.some(c=>String(c).trim()!==''));
 if(rows.length<2)throw new Error('Need a header row plus at least one data row');
 const headers=rows[0].map(h=>String(h).trim());const data=rows.slice(1);
-imp={fileName:file.name,headers,rows:data,mapping:autoMap(headers),selected:new Set(data.map((_,i)=>i)),mode:S.settings.importDefault||'merge',index:0,cancelled:false,errors:[],stats:null};
+imp={fileName:file.name,headers,rows:data,mapping:autoMap(headers),selected:data.length>5000?null:new Set(data.map((_,i)=>i)),mode:S.settings.importDefault||'merge',index:0,cancelled:false,errors:[],stats:null};
 $('#impArea').innerHTML=importPreviewHTML();toast('Loaded '+data.length+' rows. Check mapping, then import.');
 }catch(e){toast('Import read failed: '+e.message)}};
 if(isX)rd.readAsArrayBuffer(file);else rd.readAsText(file)}
@@ -474,21 +506,30 @@ function importPreviewHTML(){if(!imp)return '';
 return '<div class="card"><h2>'+esc(imp.fileName)+' - '+imp.rows.length+' rows</h2>'
 +'<p class="small"><b>Detected: '+(imp.mapping.some(m=>String(m).startsWith('contact:'))&&imp.mapping.some(m=>String(m).startsWith('company:'))?'contacts + their companies':imp.mapping.some(m=>String(m).startsWith('contact:'))?'contacts':'companies')+'</b>. Automatic column detection done. Adjust manual mapping if needed. Preview shows first 10 rows; tick/untick to import selected rows (rows beyond preview stay selected).</p>'
 +'<div class="tablewrap" style="max-height:40vh"><table><tr><th>Use</th>'+imp.headers.map((h,i)=>'<th>'+esc(h)+'<br><select onchange="imp.mapping['+i+']=this.value">'+targetOptions(imp.mapping[i])+'</select></th>').join('')+'</tr>'
-+imp.rows.slice(0,10).map((r,i)=>'<tr><td><input type="checkbox" '+(imp.selected.has(i)?'checked':'')+' onchange="impToggleRow('+i+',this.checked)"></td>'+imp.headers.map((h,j)=>'<td>'+esc(r[j])+'</td>').join('')+'</tr>').join('')+'</table></div>'
++imp.rows.slice(0,10).map((r,i)=>'<tr><td><input type="checkbox" '+(!imp.selected||imp.selected.has(i)?'checked':'')+(imp.selected?'':' disabled title="Large import: all rows selected"')+' onchange="impToggleRow('+i+',this.checked)"></td>'+imp.headers.map((h,j)=>'<td>'+esc(r[j])+'</td>').join('')+'</tr>').join('')+'</table></div>'
 +'<p class="row"><label>Duplicate handling <select id="impMode"><option value="merge"'+(imp.mode==='merge'?' selected':'')+'>Merge - fill blanks only (recommended)</option><option value="update"'+(imp.mode==='update'?' selected':'')+'>Update - overwrite with non-blank imported values</option><option value="skip"'+(imp.mode==='skip'?' selected':'')+'>Skip existing records</option></select></label>'
-+'<button class="btn" onclick="startImport(false)">Import '+imp.selected.size+' selected rows</button><button onclick="imp=null;render()">Cancel import</button>'
++'<button class="btn" onclick="startImport(false)">Import '+(imp.selected?imp.selected.size:imp.rows.length)+' selected rows</button><button onclick="imp=null;render()">Cancel import</button>'
 +(imp.index>0&&imp.index<imp.rows.length?'<button onclick="startImport(true)">Resume interrupted import at row '+(imp.index+1)+'</button>':'')+'</p>'
 +'<div id="impProgress"></div><div id="impResult">'+(imp.stats?esc(imp.stats):'')+'</div>'
 +(imp.errors&&imp.errors.length?'<div class="notice"><b>Import error report</b><br>'+imp.errors.slice(0,30).map(esc).join('<br>')+'<br><button onclick="download(\'leadxii-import-errors.txt\',imp.errors.join(\'\\n\'),\'text/plain\')">Download error report</button></div>':'')
 +'</div>'}
-function impToggleRow(i,on){on?imp.selected.add(i):imp.selected.delete(i)}
-function findCompanyDup(o){const d=domainOf(o.website),n=low(o.name).trim();return S.companies.find(c=>(d&&domainOf(c.website)===d)||(n&&low(c.name).trim()===n))}
-function findContactDup(o){const e=low(o.email).trim(),n=low(o.name).trim();return S.contacts.find(c=>(e&&low(c.email).trim()===e)||(n&&low(c.name).trim()===n&&low(c.company)===low(o.company)))}
+function impToggleRow(i,on){if(!imp.selected)return;on?imp.selected.add(i):imp.selected.delete(i)}
+async function importGoogleSheet(){const url=($('#gsUrl')||{}).value||'';const st=$('#gsStatus');const m=url.match(/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);if(!m){toast('Paste a valid Google Sheets link');return}const gid=(url.match(/[#&?]gid=(\d+)/)||[])[1]||'0';if(st)st.innerHTML='<p class="small">Fetching sheet tab gid='+gid+' ...</p>';try{const r=await fetch('https://docs.google.com/spreadsheets/d/'+m[1]+'/gviz/tq?tqx=out:csv&gid='+gid);if(!r.ok)throw new Error('Google returned '+r.status+' - sheet is probably private');const text=await r.text();if(/^<!doctype|^<html/i.test(text.trim()))throw new Error('Sheet is private (Google sent a sign-in page)');const rows=parseCSV(text).filter(r2=>r2.some(c=>String(c).trim()!==''));if(rows.length<2)throw new Error('No data rows in that tab');const headers=rows[0].map(h=>String(h).trim()),data=rows.slice(1);imp={fileName:'Google Sheet tab gid='+gid,headers,rows:data,mapping:autoMap(headers),selected:data.length>5000?null:new Set(data.map((_,i)=>i)),mode:S.settings.importDefault||'merge',index:0,cancelled:false,errors:[],stats:null};$('#impArea').innerHTML=importPreviewHTML();if(st)st.innerHTML='';toast('Loaded '+data.length.toLocaleString()+' rows from Google Sheet. Check mapping, then import.')}catch(e){if(st)st.innerHTML='<div class="notice">Could not fetch sheet in-app: '+esc(e.message)+'.<br>Fix: share the sheet as Anyone with the link can view, or in Google Sheets download each tab as CSV and import the file above.</div>'}}
+function lxImportIndexes(){const coD=new Map(),coN=new Map(),kE=new Map(),kL=new Map(),kN=new Map();
+ S.companies.forEach((c,i)=>{const d=domainOf(c.website);if(d&&!coD.has(d))coD.set(d,i);const n=low(c.name).trim();if(n&&!coN.has(n))coN.set(n,i)});
+ S.contacts.forEach((c,i)=>{const e=low(c.email).trim();if(e&&!kE.has(e))kE.set(e,i);const l=low(c.linkedin).trim().replace(/\/$/,'');if(l&&!kL.has(l))kL.set(l,i);const n=low(c.name).trim()+'|'+low(c.company).trim();if(!kN.has(n))kN.set(n,i)});
+ return{coD,coN,kE,kL,kN}}
+function findCompanyDup(o){const d=domainOf(o.website),n=low(o.name).trim();
+ if(imp&&imp.idx){const i=(d&&imp.idx.coD.get(d))??imp.idx.coN.get(n);return i==null?undefined:S.companies[i]}
+ return S.companies.find(c=>(d&&domainOf(c.website)===d)||(n&&low(c.name).trim()===n))}
+function findContactDup(o){const e=low(o.email).trim(),l=low(o.linkedin).trim().replace(/\/$/,''),n=low(o.name).trim();
+ if(imp&&imp.idx){const i=(e?imp.idx.kE.get(e):undefined)??(l?imp.idx.kL.get(l):undefined)??imp.idx.kN.get(n+'|'+low(o.company).trim());return i==null?undefined:S.contacts[i]}
+ return S.contacts.find(c=>(e&&low(c.email).trim()===e)||(n&&low(c.name).trim()===n&&low(c.company)===low(o.company)))}
 function mergeInto(existing,incoming,mode){let changed=0;for(const k in incoming){if(!has(incoming[k]))continue;if(mode==='update'&&existing[k]!==incoming[k]){existing[k]=incoming[k];changed++}else if(mode==='merge'&&!has(existing[k])){existing[k]=incoming[k];changed++}}if(changed){existing.updatedAt=new Date().toISOString();existing.enrichedAt=new Date().toISOString()}return changed}
 function startImport(resume){if(!imp)return;imp.mode=$('#impMode')?$('#impMode').value:imp.mode;imp.cancelled=false;
-if(!resume){imp.index=0;imp.errors=[];imp.counts={cNew:0,cUpd:0,kNew:0,kUpd:0,skipped:0}}
-const step=()=>{const end=Math.min(imp.rows.length,imp.index+100);
-for(let i=imp.index;i<end;i++){if(!imp.selected.has(i))continue;const row=imp.rows[i];const comp={},cont={};
+if(!resume){imp.index=0;imp.errors=[];imp.counts={cNew:0,cUpd:0,kNew:0,kUpd:0,skipped:0};imp.startContacts=S.contacts.length;imp.startCompanies=S.companies.length}imp.idx=lxImportIndexes();imp.t0=Date.now()
+const step=()=>{const end=Math.min(imp.rows.length,imp.index+2000);
+for(let i=imp.index;i<end;i++){if(imp.selected&&!imp.selected.has(i))continue;const row=imp.rows[i];const comp={},cont={};
 imp.headers.forEach((h,j)=>{const m=imp.mapping[j],v=String(row[j]==null?'':row[j]).trim();if(!has(v)||m==='ignore')return;
 if(m==='customCompany'){const k=h.replace(/[^a-zA-Z0-9]/g,'');if(k&&!S.customFields.company.includes(k))S.customFields.company.push(k);comp[k]=v}
 else if(m==='customContact'){const k=h.replace(/[^a-zA-Z0-9]/g,'');if(k&&!S.customFields.contact.includes(k))S.customFields.contact.push(k);cont[k]=v}
@@ -498,18 +539,18 @@ if(has(cont.company)&&!has(comp.name)){comp.name=cont.company;if(cont.companyWeb
 let did=false;
 if(has(comp.name)){did=true;const ex=findCompanyDup(comp);
 if(ex){if(imp.mode==='skip')imp.counts.skipped++;else if(mergeInto(ex,comp,imp.mode))imp.counts.cUpd++}
-else{comp.id=uid();comp.createdAt=new Date().toISOString();comp.updatedAt=comp.createdAt;comp.status=comp.status||'New';S.companies.push(comp);imp.counts.cNew++}}
+else{comp.id=uid();comp.createdAt=new Date().toISOString();comp.updatedAt=comp.createdAt;comp.status=comp.status||'New';S.companies.push(comp);imp.counts.cNew++;if(imp.idx){const _i=S.companies.length-1,_d=domainOf(comp.website);if(_d)imp.idx.coD.set(_d,_i);imp.idx.coN.set(low(comp.name).trim(),_i)}}}
 if(has(cont.name)){did=true;if(!has(cont.company)&&has(comp.name))cont.company=comp.name;
 const ex=findContactDup(cont);
 if(ex){if(imp.mode==='skip')imp.counts.skipped++;else if(mergeInto(ex,cont,imp.mode))imp.counts.kUpd++}
-else{cont.id=uid();cont.createdAt=new Date().toISOString();cont.updatedAt=cont.createdAt;cont.status=cont.status||'New';const p=cont.name.split(' ');if(!cont.firstName)cont.firstName=p[0];if(!cont.lastName&&p.length>1)cont.lastName=p.slice(1).join(' ');S.contacts.push(cont);imp.counts.kNew++}}
+else{cont.id=uid();cont.createdAt=new Date().toISOString();cont.updatedAt=cont.createdAt;cont.status=cont.status||'New';const p=cont.name.split(' ');if(!cont.firstName)cont.firstName=p[0];if(!cont.lastName&&p.length>1)cont.lastName=p.slice(1).join(' ');S.contacts.push(cont);imp.counts.kNew++;if(imp.idx){const _i=S.contacts.length-1,_e=low(cont.email).trim(),_l=low(cont.linkedin).trim().replace(/\/$/,'');if(_e)imp.idx.kE.set(_e,_i);if(_l)imp.idx.kL.set(_l,_i);imp.idx.kN.set(low(cont.name).trim()+'|'+low(cont.company).trim(),_i)}}}
 if(!did)imp.errors.push('Row '+(i+2)+': no company or contact name mapped - skipped')}
 imp.index=end;const pct=Math.round(imp.index/imp.rows.length*100);
-const pr=$('#impProgress');if(pr)pr.innerHTML='<progress value="'+pct+'" max="100"></progress><p class="small">Importing... '+imp.index+' / '+imp.rows.length+' <button onclick="imp.cancelled=true">Cancel</button></p>';
-if(imp.cancelled){imp.stats='Import cancelled at row '+imp.index+'. Use Resume to continue - already-imported rows merge safely.';save();render();return}
+const pr=$('#impProgress');if(pr)pr.innerHTML='<progress value="'+pct+'" max="100" style="width:100%"></progress><p class="small">Importing '+imp.index.toLocaleString()+' / '+imp.rows.length.toLocaleString()+' ('+pct+'%) - new contacts '+imp.counts.kNew.toLocaleString()+', merged '+imp.counts.kUpd.toLocaleString()+', new companies '+imp.counts.cNew.toLocaleString()+', skipped '+imp.counts.skipped.toLocaleString()+' <button onclick="imp.cancelled=true">Cancel</button></p>';
+if(imp.cancelled){imp.stats='Import cancelled at row '+imp.index+'. Use Resume to continue - already-imported rows merge safely.';lxMarkDirty('contact');lxMarkDirty('company');save();render();return}
 if(imp.index<imp.rows.length){setTimeout(step,0);return}
 const c=imp.counts;imp.stats='Done: '+c.cNew+' new companies, '+c.cUpd+' companies updated/merged, '+c.kNew+' new contacts, '+c.kUpd+' contacts updated/merged, '+c.skipped+' skipped duplicates, '+imp.errors.length+' errors.';
-S.importHistory.unshift({id:uid(),at:new Date().toISOString(),file:imp.fileName,summary:imp.stats});logActivity('import',imp.fileName+': '+imp.stats);save();render();toast('Import complete')};
+S.importHistory.unshift({id:uid(),at:new Date().toISOString(),file:imp.fileName,summary:imp.stats});logActivity('import',imp.fileName+': '+imp.stats);lxMarkDirty('contact');lxMarkDirty('company');imp.rows=[];imp.idx=null;save();render();toast('Import complete: '+S.contacts.length.toLocaleString()+' contacts, '+S.companies.length.toLocaleString()+' companies')};
 step()}
 function rowsForExport(kind,scope){if(scope==='all')return kind==='company'?S.companies:S.contacts;if(scope==='selected')return (kind==='company'?S.companies:S.contacts).filter(r=>sel[kind].has(r.id));return filtered(kind)}
 function exportRows(kind,scope,fmt,cols){const all=rowsForExport(kind,scope),cap=kind==='contact'?100:150;if(all.length>cap&&!confirm('Export limit: '+cap+' '+(kind==='contact'?'contacts':'companies')+' at a time.\n\n'+all.length+' rows match. Only the first '+cap+' will be exported. Continue?'))return;const rows=all.slice(0,cap);cols=cols&&cols.length?cols:S.columns[kind];
@@ -761,9 +802,7 @@ function applySyncDataset(ds){migrateSync();const before=syncPayload();
  S.tombstones=merged.tombstones;S.customFields=merged.customFields;
  logActivity('sync','Sync merge: '+res.stats.kept+' kept, '+res.stats.merged+' merged, '+res.stats.conflicts+' conflicts (newer wins, blanks protected), '+res.stats.deleted+' deleted by tombstone');
  save();return res.stats}
-function pendingSyncCount(){const c=syncCfg();const since=c.lastSyncAt||'';
- let n=0;SYNC_COLLECTIONS.forEach(k=>{(S[k]||[]).forEach(r=>{if(!isSampleRec(r)&&(!since||(r.updatedAt||'')>since))n++})});
- (S.tombstones||[]).forEach(t=>{if(!since||(t.deletedAt||'')>since)n++});return n}
+function pendingSyncCount(){if(!window.lxLoaded)return 0;const d=window.lxDirty;return (d.appState?1:0)+(d.contactAll||d.contactChunks.size?1:0)+(d.companyAll||d.companyChunks.size?1:0)}
 function syncStatusText(){const c=syncCfg();const fb=window.lxFirebaseState==='syncing'?'Firebase: saving...':window.lxFirebaseState==='failed'?'Firebase: last save failed':window.lxLoaded?'Firebase: loaded':'Firebase: not loaded yet';return (isOnline()?'Online':'Offline')+' - '+fb+' - Pending changes: '+pendingSyncCount()+' - Last sync: '+(c.lastSyncAt?c.lastSyncAt.slice(0,16).replace('T',' '):'never')+' - '+esc(c.lastStatus||'')}
 function syncCardHTML(){const c=syncCfg();
  return '<div class="card"><h2>LeadXII Sync</h2>'
@@ -1247,7 +1286,8 @@ async function lxLoadUserState(){
  try{await setDoc(lxUserStateRef(),lxAppStatePayload())}catch(e){console.warn('new user state create',e);if(lxIsPermDenied(e))return{source:'new-empty',denied:true}}
  return{source:'new-empty',denied:perUserDenied}
 }
-const chunkDocs=snap=>snap.docs.filter(d=>/^chunk\d+$/.test(d.id)).sort((a,b)=>parseInt(a.id.slice(5))-parseInt(b.id.slice(5)));
+const chunkDocs=snap=>snap.docs.filter(d=>/^chunk\d+(_\d+)?$/.test(d.id)).sort((a,b)=>{const pa=a.id.slice(5).split('_'),pb=b.id.slice(5).split('_');return (+pa[0]-+pb[0])||((+pa[1]||0)-(+pb[1]||0))});
+const mainChunkCount=snap=>new Set(chunkDocs(snap).map(d=>d.id.split('_')[0])).size;
 async function lxLoad(){
  window.lxStorageKey=lxIsOwner()?'leadxii_v2':'leadxii_v2_'+lxUser.uid;
  const _approved=await lxCheckApproved();
@@ -1267,13 +1307,13 @@ async function lxLoad(){
  let snap;try{snap=await getDocs(collection(db,'contactChunks'))}catch(e){if(lxIsPermDenied(e)){sharedDenied=lxPermMsg('shared contacts');snap={docs:[]}}else throw e}
  let rows=[];
  chunkDocs(snap).forEach(d=>{(d.data().rows||[]).forEach(c=>rows.push(Array.isArray(c)?{name:c[0]||'',title:c[1]||'',company:c[2]||'',industry:c[3]||'',linkedin:c[4]||'',email:c[5]||'',source:'LeadXII list',status:'New'}:c))});
- lxChunkCounts.contacts=chunkDocs(snap).length;
+ lxChunkCounts.contacts=mainChunkCount(snap);
  const clean=lxCleanContacts(rows);
  if(clean.length){S.contacts=clean}
  let cs;try{cs=await getDocs(collection(db,'companyChunks'))}catch(e){if(lxIsPermDenied(e)){sharedDenied=sharedDenied||lxPermMsg('shared companies');cs={docs:[]}}else throw e}
  let cr=[];
  chunkDocs(cs).forEach(d=>cr=cr.concat(d.data().rows||[]));
- lxChunkCounts.companies=chunkDocs(cs).length;
+ lxChunkCounts.companies=mainChunkCount(cs);
  let companies=lxCleanCompanies(cr);
  if(!companies.length&&S.contacts.length>2)companies=lxDeriveCompanies(S.contacts);
  if(companies.length)S.companies=companies;
@@ -1284,7 +1324,7 @@ async function lxLoad(){
  if(_us.denied&&!sharedDenied)sharedDenied=lxPermMsg('your private lists/sequences');
  if(sharedDenied){const _e=document.getElementById('lx-e');if(_e)_e.textContent=sharedDenied;window.lxAccessBlocked=sharedDenied}
  lxCleanState();window.lxLoaded=true;if(typeof lxSetSyncState==='function')lxSetSyncState('loaded','Loaded from Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
- try{localStorage.setItem(window.lxStorageKey,JSON.stringify(S))}catch(e){try{localStorage.setItem(window.lxStorageKey,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})))}catch(e2){}}
+ try{if(S.contacts.length+S.companies.length>20000)localStorage.setItem(window.lxStorageKey,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})));else localStorage.setItem(window.lxStorageKey,JSON.stringify(S))}catch(e){try{localStorage.setItem(window.lxStorageKey,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})))}catch(e2){}}if(typeof lxClearDirty==='function')lxClearDirty();window.lxChunkLayoutOld=(S.contacts.length>0&&lxChunkCounts.contacts!==Math.ceil(S.contacts.length/2000))||(S.companies.length>0&&lxChunkCounts.companies!==Math.ceil(S.companies.length/2000));
  render();
  if(sharedDenied&&!S.contacts.length&&!lxIsOwner()){/* keep login card visible with clear message + allow sign out/retry */
    const _e=document.getElementById('lx-e');if(_e)_e.innerHTML='';if(_e)_e.textContent=sharedDenied+' ';
@@ -1294,23 +1334,58 @@ async function lxLoad(){
  if(S.settings&&S.settings.mustChangePassword){alert('First login: please change your password using Change password (bottom right).')}
 }
 window.lxLoaded=false;
-window.lxSync=()=>{if(!window.lxLoaded||!window.lxApproved||!lxUser||typeof S==="undefined"||!S)return;clearTimeout(lxTimer);if(typeof lxSetSyncState==='function')lxSetSyncState('syncing','Saving to Firebase...',false);lxTimer=setTimeout(async()=>{try{
- lxCleanState();
- /* every user saves ONLY their own lists/sequences/templates/views/settings */
+window.lxSync=()=>{if(!window.lxLoaded||!window.lxApproved||!lxUser||typeof S==="undefined"||!S)return;clearTimeout(lxTimer);lxTimer=setTimeout(async()=>{try{
+ /* snapshot dirty flags; new changes during save stay dirty for next run */
+ const D=window.lxDirty||{appState:true,contactAll:true,companyAll:true,contactChunks:new Set(),companyChunks:new Set()};
+ const snap={gen:window.lxDirtyGen,appState:D.appState,contactAll:D.contactAll||window.lxChunkLayoutOld,companyAll:D.companyAll||window.lxChunkLayoutOld,contactChunks:new Set(D.contactChunks),companyChunks:new Set(D.companyChunks)};
+ if(!snap.appState&&!snap.contactAll&&!snap.companyAll&&!snap.contactChunks.size&&!snap.companyChunks.size)return;
+ if(typeof lxSetSyncState==='function')lxSetSyncState('syncing','Saving to Firebase...',false);
+ /* appState only unless contacts/companies marked dirty */
  try{await setDoc(lxUserStateRef(),lxAppStatePayload())}catch(e){if(!(lxIsOwner()&&lxIsPermDenied(e)))throw e;console.warn('per-user write denied (rules not published yet) - owner continues with legacy shared state')}
  if(!lxIsOwner()){
+   if(typeof lxClearDirty==='function')lxClearDirty();
    if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Your lists/sequences/settings saved to your account. Shared contacts/companies are read-only for your account.',true);
    const el=document.getElementById('lx-connect-status');if(el)el.textContent='Saved your lists/sequences/settings ('+(lxUser.email||'')+') '+new Date().toLocaleTimeString();
    return}
- if(S.contacts.length<100){ /* anti-wipe guard: never overwrite shared chunks from a small/sample workspace */
+ if(S.contacts.length<100){ /* anti-wipe guard */
   await setDoc(lxSharedStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts}));
+  window.lxDirty.appState=false;
   if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Lists/sequences/settings saved to Firebase (owner)',true);return}
- const writeChunks=async(coll,rows,oldCount)=>{const n=Math.ceil(rows.length/800);for(let i=0;i<n;i++)await setDoc(doc(db,coll,'chunk'+i),{rows:rows.slice(i*800,(i+1)*800)});for(let i=n;i<oldCount;i++)await deleteDoc(doc(db,coll,'chunk'+i));return n};
- lxChunkCounts.contacts=await writeChunks('contactChunks',S.contacts,lxChunkCounts.contacts||0);
- lxChunkCounts.companies=await writeChunks('companyChunks',S.companies,lxChunkCounts.companies||0);
- try{await setDoc(lxUserStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts}))}catch(e){if(!lxIsPermDenied(e))throw e}
- await setDoc(lxSharedStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts})); /* legacy backup, owner only */
- if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Saved to Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
+ const CS=2000,MAXBYTES=750000;
+ /* 2000 rows/chunk; a fat chunk (>750KB JSON, Firestore limit 1MB) splits into
+    chunk{i}, chunk{i}_1... sub-docs - no rows dropped, load reads them in order. */
+ const writeChunk=async(coll,rows,i)=>{
+   let part=rows.slice(i*CS,(i+1)*CS),sub=0;
+   while(part.length){
+     let take=part.length;
+     while(take>100&&JSON.stringify(part.slice(0,take)).length>MAXBYTES)take=Math.floor(take/2);
+     await setDoc(doc(db,coll,'chunk'+i+(sub?'_'+sub:'')),{rows:part.slice(0,take)});writes++;
+     part=part.slice(take);sub++}
+   for(let k=Math.max(sub,1);k<=3;k++){try{await deleteDoc(doc(db,coll,'chunk'+i+'_'+k))}catch(e){}}
+ };
+ const writeColl=async(coll,rows,oldCount,all,dirtySet)=>{
+   const n=Math.ceil(rows.length/CS);
+   if(all){for(let i=0;i<n;i++)await writeChunk(coll,rows,i);
+     for(let i=n;i<oldCount;i++){await deleteDoc(doc(db,coll,'chunk'+i));writes++;
+       for(let k=1;k<=3;k++){try{await deleteDoc(doc(db,coll,'chunk'+i+'_'+k))}catch(e){}}}
+     return n}
+   for(const i of dirtySet){if(i<n)await writeChunk(coll,rows,i)}
+   return Math.max(oldCount,n)};
+ if(snap.contactAll||snap.contactChunks.size)
+   lxChunkCounts.contacts=await writeColl('contactChunks',S.contacts,lxChunkCounts.contacts||0,snap.contactAll,snap.contactChunks);
+ if(snap.companyAll||snap.companyChunks.size)
+   lxChunkCounts.companies=await writeColl('companyChunks',S.companies,lxChunkCounts.companies||0,snap.companyAll,snap.companyChunks);
+ if(writes||snap.appState){
+   try{await setDoc(lxUserStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts}))}catch(e){if(!lxIsPermDenied(e))throw e}
+   await setDoc(lxSharedStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts}));}
+ /* clear only what we saved; keep anything marked dirty during the save */
+ if(snap.appState&&window.lxDirtyGen===snap.gen)window.lxDirty.appState=false;
+ if(snap.contactAll)window.lxDirty.contactAll=false;
+ if(snap.companyAll)window.lxDirty.companyAll=false;
+ snap.contactChunks.forEach(i=>window.lxDirty.contactChunks.delete(i));
+ snap.companyChunks.forEach(i=>window.lxDirty.companyChunks.delete(i));
+ window.lxChunkLayoutOld=false;
+ if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Saved to Firebase: '+S.contacts.length.toLocaleString()+' contacts, '+S.companies.length.toLocaleString()+' companies ('+writes+' chunk writes)',true);
  const el=document.getElementById('lx-connect-status');if(el)el.textContent='Synced '+new Date().toLocaleTimeString()+' - '+S.contacts.length.toLocaleString()+' contacts, '+S.companies.length.toLocaleString()+' companies.';
 }catch(e){console.error('LeadXII sync failed',e);const _m=lxIsPermDenied(e)?lxPermMsg('saving'):('Firebase save failed (changes kept pending): '+e.message);if(typeof lxSetSyncState==='function')lxSetSyncState('failed',_m,false);const el=document.getElementById('lx-connect-status');if(el)el.textContent='Sync failed: '+_m}},4000)};
 window.lxListApproved=async()=>{if(!lxIsOwner())throw new Error('Owner only');const snap=await getDocs(collection(db,'approvedEmails'));return snap.docs.map(d=>d.id).sort()};
