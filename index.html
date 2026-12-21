@@ -927,7 +927,7 @@ function lxLinkedIn(){const u=document.getElementById('lxli').value.trim();const
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,updatePassword,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {getFirestore,collection,getDocs,doc,setDoc,getDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-const app=initializeApp({apiKey:"<redacted>",authDomain:"leadxii-app.firebaseapp.com",projectId:"leadxii-app",storageBucket:"leadxii-app.firebasestorage.app",messagingSenderId:"799939736634",appId:"1:799939736634:web:5add6b6ff0750c1f653103"});
+const app=initializeApp({apiKey:"AIzaSyDeZIuwC3NrJTYRvEOoaik93ibNI0cay7U",authDomain:"leadxii-app.firebaseapp.com",projectId:"leadxii-app",storageBucket:"leadxii-app.firebasestorage.app",messagingSenderId:"799939736634",appId:"1:799939736634:web:5add6b6ff0750c1f653103"});
 const auth=getAuth(app),db=getFirestore(app);let lxUser=null,lxTimer=null,lxChunkCounts={contacts:0,companies:0};
 const chunkDocs=snap=>snap.docs.filter(d=>/^chunk\d+$/.test(d.id)).sort((a,b)=>parseInt(a.id.slice(5))-parseInt(b.id.slice(5)));
 async function lxLoad(){
