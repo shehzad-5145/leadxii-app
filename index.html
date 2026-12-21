@@ -61,7 +61,7 @@ details{border:1px solid var(--border);border-radius:11px;padding:10px 13px;marg
 @media(max-width:760px){#lx-gmail-modal{padding:14px}#lx-gmail-modal .lx-gmail-actions button{flex:1}}
 </style>
 </head>
-<body><div id="lx-login" style="position:fixed;inset:0;background:#0f172a;color:#fff;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:Arial"><form onsubmit="return lxLogin(event)" style="background:#1e293b;padding:28px;border-radius:16px;width:320px"><h2>LeadXII Login</h2><input id="lx-u" placeholder="Email" style="width:100%;padding:12px;margin:8px 0;box-sizing:border-box"><input id="lx-p" type="password" placeholder="Password" style="width:100%;padding:12px;margin:8px 0;box-sizing:border-box"><button style="width:100%;padding:12px;background:#14b8a6;border:0;color:#fff;font-weight:bold">Login</button><p id="lx-e"></p></form></div><script>window.lxReady=false;</script>
+<body><div id="lx-login" style="position:fixed;inset:0;background:#0f172a;color:#fff;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:Arial"><form onsubmit="return lxLogin(event)" style="background:#1e293b;padding:28px;border-radius:16px;width:320px"><h2>LeadXII Login</h2><input id="lx-u" placeholder="Email" style="width:100%;padding:12px;margin:8px 0;box-sizing:border-box"><input id="lx-p" type="password" placeholder="Password" style="width:100%;padding:12px;margin:8px 0;box-sizing:border-box"><button style="width:100%;padding:12px;background:#14b8a6;border:0;color:#fff;font-weight:bold">Login</button><button type="button" onclick="lxSignUp&&lxSignUp(event)" style="width:100%;padding:12px;margin-top:8px;background:transparent;border:1px solid #14b8a6;color:#5eead4;font-weight:bold">Create account</button><button type="button" onclick="lxForgot&&lxForgot(event)" style="width:100%;padding:8px;margin-top:8px;background:transparent;border:0;color:#93c5fd">Forgot password?</button><p style="font-size:13px;color:#cbd5e1">New user? Enter your email + a password (min 6 characters), then Create account. Owner must approve your email before any contacts/companies are visible. After approval, your lists/sequences are private to your account; contacts/companies are shared read-only.</p><p id="lx-e" style="color:#fca5a5"></p></form></div><script>window.lxReady=false;</script>
 <div id="lockScreen" style="display:none;max-width:420px;margin:12vh auto;padding:20px" class="card">
 <h1>LeadXII locked</h1><p class="small">Local PIN lock only - this is not database encryption.</p>
 <label>PIN</label><input id="lockPin" type="password" style="width:100%"><p><button class="btn" onclick="tryUnlock()">Unlock</button></p>
@@ -172,7 +172,7 @@ function lxSetSyncState(state,msg,ok){window.lxFirebaseState=state||'';
  try{if(typeof syncCfg==='function'&&typeof saveSyncCfg==='function'){const c=syncCfg();if(msg)c.lastStatus=msg;if(ok)c.lastSyncAt=new Date().toISOString();saveSyncCfg(c)}}catch(e){}
  if(typeof updatePills==='function')updatePills()}
 
-function save(){try{localStorage.setItem('leadxii_v2',JSON.stringify(S))}catch(e){try{const slim=Object.assign({},S,{contacts:[],companies:[],_slim:true});localStorage.setItem('leadxii_v2',JSON.stringify(slim));if(!window._lxQuotaWarned){window._lxQuotaWarned=true;setTimeout(()=>toast('Browser storage full: contacts/companies load from Firebase, lists/settings saved locally.'),0)}}catch(e2){}}updatePills();if(window.lxSync)lxSync()}
+function save(){const _k=window.lxStorageKey||'leadxii_v2';try{localStorage.setItem(_k,JSON.stringify(S))}catch(e){try{const slim=Object.assign({},S,{contacts:[],companies:[],_slim:true});localStorage.setItem(_k,JSON.stringify(slim));if(!window._lxQuotaWarned){window._lxQuotaWarned=true;setTimeout(()=>toast('Browser storage full: contacts/companies load from Firebase, lists/settings saved locally.'),0)}}catch(e2){}}updatePills();if(window.lxSync)lxSync()}
 function load(){try{const r=localStorage.getItem('leadxii_v2');S=r?JSON.parse(r):sampleData()}catch(e){S=sampleData()}const d=sampleData();for(const k in d)if(S[k]===undefined)S[k]=d[k];for(const k in d.settings)if(S.settings[k]===undefined)S.settings[k]=d.settings[k];if(typeof migrateSync==='function')migrateSync();if(typeof migrateIntegrations==='function')migrateIntegrations();lxCleanState();save()}
 function logActivity(type,text){S.activity.unshift({id:uid(),at:new Date().toISOString(),type,text});S.activity=S.activity.slice(0,500)}
 function isOnline(){return navigator.onLine}
@@ -187,7 +187,7 @@ function tryUnlock(){if(pinHashOf($('#lockPin').value)===S.settings.pinHash){$('
 const NAV=[['dashboard','▦','Dashboard'],['leads','☰','Leads'],['companies','▤','Companies'],['contacts','◉','Contacts'],['research','◎','AI Research'],['signals','⚡','Buying Signals'],['ask','✦','Ask LeadXII'],['import','⇩','Import Center'],['export','⇧','Export Center'],['email','✉','Email & Outreach'],['integrations','⚭','Integrations'],['billing','▣','Billing'],['sync','⇄','Sync'],['settings','⚙','Settings']];
 function go(v){currentView=v;render();window.scrollTo(0,0)}
 function renderNav(){$('#navItems').innerHTML=NAV.map(n=>'<button class="navitem '+(currentView===n[0]?'active':'')+'" onclick="go(\''+n[0]+'\')"><span class="navicon">'+n[1]+'</span><span class="navlabel">'+n[2]+'</span></button>').join('')}
-function render(){renderNav();updatePills();const v=$('#view');const fn={dashboard:vDashboard,leads:vLeads,companies:()=>vRecords('company'),contacts:()=>vRecords('contact'),research:vResearch,signals:vSignals,ask:vAsk,import:vImport,export:vExport,email:vEmail,integrations:vIntegrations,billing:vBilling,sync:vSync,settings:vSettings}[currentView];v.innerHTML=fn?fn():'<h1>Not found</h1>';if(currentView==='import')bindImport();if(currentView==='ask'){const c=$('#askLog');if(c)c.scrollTop=c.scrollHeight}}
+function render(){renderNav();updatePills();const v=$('#view');const fn={dashboard:vDashboard,leads:vLeads,companies:()=>vRecords('company'),contacts:()=>vRecords('contact'),research:vResearch,signals:vSignals,ask:vAsk,import:vImport,export:vExport,email:vEmail,integrations:vIntegrations,billing:vBilling,sync:vSync,settings:vSettings}[currentView];v.innerHTML=fn?fn():'<h1>Not found</h1>';if(currentView==='settings'&&window.lxRenderApprovedAdmin)setTimeout(()=>lxRenderApprovedAdmin(),0);if(currentView==='import')bindImport();if(currentView==='ask'){const c=$('#askLog');if(c)c.scrollTop=c.scrollHeight}}
 function globalSearchGo(){const q=low($('#globalSearch').value).trim();if(!q)return;filters.company={q};filters.contact={q};go('companies');toast('Global search applied to Companies. Switch to Contacts to see matching contacts.')}
 function metric(label,val){return '<div class="metric"><b>'+esc(val)+'</b><span>'+esc(label)+'</span></div>'}
 function vDashboard(){const c=S.companies,k=S.contacts,week=Date.now()-7*864e5;
@@ -617,6 +617,7 @@ return '<h1>Settings</h1>'+syncCardHTML()+'<div class="card"><h2>Personal</h2><d
 +settingField('name','Name / profile')+settingField('email','Email / account details')+settingField('language','Language')+settingField('dateFormat','Date/time format')
 +'<div><label>Theme</label><select onchange="setTheme(this.value);render()"><option value="system"'+(S.settings.theme==='system'?' selected':'')+'>System</option><option value="light"'+(S.settings.theme==='light'?' selected':'')+'>Light</option><option value="dark"'+(S.settings.theme==='dark'?' selected':'')+'>Dark</option></select></div></div>'
 +'<p class="small">Password/authentication: Firebase login. Use Change password (bottom right) or Sign out there. Local PIN lock below is not encryption.</p><label><input type="checkbox" '+(S.settings.mustChangePassword?'checked':'')+' onchange="S.settings.mustChangePassword=this.checked;save()"> Require password change at next login (first-login setting)</label></div>'
++(window.lxIsOwnerUser?'<div class="card"><h2>Approved users (owner only)</h2><p class="small">Only emails you approve here can see shared contacts/companies and use their own lists/sequences. A new account sees nothing until you add its email. Removing an email blocks that user on next sign-in/reload.</p><div id="lx-approved-admin">Loading approved emails...</div></div>':'')
 +'<div class="card"><h2>Application / offline</h2><div class="formgrid">'
 +settingField('offlinePrefs','Offline mode preferences')+settingField('autoDetect','Automatic internet detection (yes/no)')+settingField('dbLocation','Local database location')+settingField('importDefault','Import default (merge/update/skip)')+settingField('exportDefault','Export default (csv/xlsx)')+settingField('defaultView','Default company/contact view')+settingField('notifications','Notifications')
 +'</div><p>Storage used: <b>'+Math.round(size/1024)+' KB</b> in browser localStorage on this laptop. Browser storage can be cleared - keep JSON backups.</p>'
@@ -1124,47 +1125,159 @@ render();
 <script>window.addEventListener('load',()=>{const d=document.createElement('div');d.id='lx-connect';d.innerHTML='<b>Connect</b> <button onclick="lxGmail()">Gmail</button> <button onclick="lxGmailDisconnect&&lxGmailDisconnect()">Disconnect Gmail</button> <a target="_blank" rel="noopener" href="https://outlook.live.com">Outlook</a> <a target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/">LinkedIn</a> <button onclick="lxSignOut&&lxSignOut()">Sign out</button> <button onclick="lxChangePassword&&lxChangePassword()">Change password</button><div class="row" style="margin-top:6px"><input id="lxli" placeholder="LinkedIn profile URL (public details only)"><button onclick="lxLinkedIn()">Add</button></div><div id="lx-gmail-status" class="small">Gmail: Not connected (session only - reconnect after reload)</div><div id="lx-connect-status" class="small"></div>';document.body.appendChild(d)});
 function lxLinkedIn(){const u=document.getElementById('lxli').value.trim();const m=u.match(/linkedin\.com\/in\/([^/?#]+)/i);if(!m){alert('Paste a LinkedIn profile URL like linkedin.com/in/name');return}const url='https://www.linkedin.com/in/'+m[1];if(S.contacts.some(c=>String(c.linkedin||'').toLowerCase().includes('/in/'+m[1].toLowerCase()))){alert('This LinkedIn profile is already in contacts.');return}let name=m[1].replace(/-\d+$/,'').replace(/[-_]+/g,' ').trim().replace(/\b\w/g,c=>c.toUpperCase());name=prompt('Name (public profile)',name)||name;const title=prompt('Role/title (public, blank if unknown)','')||'';const company=prompt('Company (public, blank if unknown)','')||'';const location=prompt('Location (public, blank if unknown)','')||'';S.contacts.unshift({id:'li'+Date.now(),name,title,company,location,linkedin:url,source:'LinkedIn public URL',status:'New'});if(company&&!S.companies.some(c=>lxNorm(c.name)===lxNorm(company)))S.companies.unshift({id:'co'+Date.now(),name:company,location,status:'New',source:'LinkedIn public URL'});save();render();toast('Added '+name+' from public LinkedIn URL')}</script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,updatePassword,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,onAuthStateChanged,signOut,updatePassword,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {getFirestore,collection,getDocs,doc,setDoc,getDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const app=initializeApp({apiKey:"AIzaSyDeZIuwC3NrJTYRvEOoaik93ibNI0cay7U",authDomain:"leadxii-app.firebaseapp.com",projectId:"leadxii-app",storageBucket:"leadxii-app.firebasestorage.app",messagingSenderId:"799939736634",appId:"1:799939736634:web:5add6b6ff0750c1f653103"});
 const auth=getAuth(app),db=getFirestore(app);let lxUser=null,lxTimer=null,lxChunkCounts={contacts:0,companies:0};
+/* ===== Separate user accounts + owner approval allowlist (2026-12-21) =====
+   Owner chose: ONLY people he approves. Approval = doc approvedEmails/{lowercase-email} (owner-managed in Settings).
+   Contacts/companies: shared chunks, owner writes, APPROVED users read. Non-approved: no contacts, no own appState.
+   Lists/sequences/templates/views/settings: per approved user at users/{uid}/appState/state.
+   Owner keeps legacy shared appState (companyChunks/appState) as backup/migration source; never deleted here. */
+const LX_OWNER_EMAIL='fayaznaqshbandi904@gmail.com';
+const lxIsOwner=()=>!!(lxUser&&String(lxUser.email||'').toLowerCase()===LX_OWNER_EMAIL);
+const lxNormEmail=e=>String(e||'').trim().toLowerCase();
+const lxApprovedRef=email=>doc(db,'approvedEmails',lxNormEmail(email));
+window.lxApproved=false;window.lxIsOwnerUser=false;window.lxCurrentUserEmail='';
+async function lxCheckApproved(){
+ window.lxCurrentUserEmail=lxUser?lxNormEmail(lxUser.email):'';window.lxIsOwnerUser=lxIsOwner();
+ if(lxIsOwner()){window.lxApproved=true;return true}
+ if(!lxUser||!window.lxCurrentUserEmail){window.lxApproved=false;return false}
+ try{const d=await getDoc(lxApprovedRef(window.lxCurrentUserEmail));window.lxApproved=d.exists()}
+ catch(e){console.warn('approval check',e);window.lxApproved=false;window.lxApprovalCheckError=e}
+ return window.lxApproved}
+function lxWaitingMsg(){return 'Waiting for owner approval: your account ('+(lxUser?lxUser.email:'')+') is created/signed in, but the owner has not approved this email yet, so no contacts/companies are shown. Ask the owner to add this exact email in LeadXII Settings > Approved users, then sign in again / reload.'}
+const lxUserStateRef=()=>doc(db,'users',lxUser.uid,'appState','state');
+const lxSharedStateRef=()=>doc(db,'companyChunks','appState');
+const lxIsPermDenied=e=>!!e&&(e.code==='permission-denied'||/permission|insufficient/i.test(String(e.message||'')));
+function lxPermMsg(what){return 'Access blocked for '+what+': only owner-approved emails can access LeadXII data. If you were just approved, sign in again / reload. Owner: publish the updated allowlist Firestore rules (firestore-rules-per-user.txt) and add the exact email in Settings > Approved users.'}
+function lxApplyAppState(d){if(!d)return;if(Array.isArray(d.lists))S.lists=d.lists;if(Array.isArray(d.sequences))S.sequences=d.sequences;if(Array.isArray(d.templates))S.templates=d.templates;if(Array.isArray(d.views))S.views=d.views;if(d.settings&&typeof d.settings==='object')S.settings=Object.assign({},S.settings,d.settings);if(d.chunkCounts){lxChunkCounts.contacts=Math.max(lxChunkCounts.contacts||0,d.chunkCounts.contacts||0);lxChunkCounts.companies=Math.max(lxChunkCounts.companies||0,d.chunkCounts.companies||0)}window.lxAppStateLoaded=true}
+function lxAppStatePayload(){return{lists:S.lists||[],sequences:S.sequences||[],templates:S.templates||[],views:S.views||[],settings:S.settings||{},ownerEmail:lxUser?lxUser.email:'',updatedAt:new Date().toISOString()}}
+function lxEmptyUserWorkspace(){/* new user: no SAMPLE, no other user's lists/settings from this browser */
+ S.lists=[];S.sequences=[];S.templates=[];S.views=[];
+ const d=(typeof sampleData==='function')?sampleData().settings:{};
+ S.settings=Object.assign({},d,{name:'',email:lxUser?lxUser.email:'',mustChangePassword:false,pinHash:''});
+ window.lxAppStateLoaded=true}
+async function lxLoadUserState(){
+ let perUser=null,perUserDenied=false;
+ try{const st=await getDoc(lxUserStateRef());if(st.exists())perUser=st.data()}catch(e){if(lxIsPermDenied(e))perUserDenied=true;else console.warn('per-user appState load',e)}
+ if(perUser){lxApplyAppState(perUser);return{source:'per-user'}}
+ if(lxIsOwner()){
+   /* migrate/copy legacy shared state to owner per-user doc; shared doc kept untouched */
+   try{const sh=await getDoc(lxSharedStateRef());if(sh.exists()){lxApplyAppState(sh.data());
+     try{await setDoc(lxUserStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts,migratedFrom:'companyChunks/appState',migratedAt:new Date().toISOString()}))}catch(e){console.warn('owner migration write',e);if(lxIsPermDenied(e))return{source:'shared-owner',denied:true}}
+     return{source:'migrated-shared-to-owner'}}}catch(e){console.warn('shared appState load',e);if(lxIsPermDenied(e))return{source:'none',denied:true}}
+   return{source:'owner-empty',denied:perUserDenied}
+ }
+ /* non-owner, no per-user state yet: start empty, never read shared appState */
+ lxEmptyUserWorkspace();
+ try{await setDoc(lxUserStateRef(),lxAppStatePayload())}catch(e){console.warn('new user state create',e);if(lxIsPermDenied(e))return{source:'new-empty',denied:true}}
+ return{source:'new-empty',denied:perUserDenied}
+}
 const chunkDocs=snap=>snap.docs.filter(d=>/^chunk\d+$/.test(d.id)).sort((a,b)=>parseInt(a.id.slice(5))-parseInt(b.id.slice(5)));
 async function lxLoad(){
- const snap=await getDocs(collection(db,'contactChunks'));let rows=[];
+ window.lxStorageKey=lxIsOwner()?'leadxii_v2':'leadxii_v2_'+lxUser.uid;
+ const _approved=await lxCheckApproved();
+ if(!_approved){/* non-approved: show nothing, save nothing */
+   window.lxLoaded=false;window.lxAccessBlocked=lxWaitingMsg();
+   S.contacts=[];S.companies=[];lxEmptyUserWorkspace();
+   S.emails=[];S.accounts=[];S.gmailAccounts=[];S.outlookAccounts=[];S.activity=[];S.queue=[];S.importHistory=[];S.exportHistory=[];
+   render();
+   const _e=document.getElementById('lx-e');
+   if(_e){_e.textContent=lxWaitingMsg()+' ';
+     const _r=document.createElement('button');_r.type='button';_r.textContent='Check again';_r.style.cssText='padding:8px 14px;margin-top:8px;margin-right:8px';_r.onclick=()=>location.reload();_e.appendChild(_r);
+     const _b=document.createElement('button');_b.type='button';_b.textContent='Sign out';_b.style.cssText='padding:8px 14px;margin-top:8px';_b.onclick=()=>lxSignOut();_e.appendChild(_b)}
+   const _el=document.getElementById('lx-connect-status');if(_el)_el.textContent=lxWaitingMsg();
+   if(typeof lxSetSyncState==='function')lxSetSyncState('blocked','Waiting for owner approval - no data loaded',false);
+   return}
+ let sharedDenied='';
+ let snap;try{snap=await getDocs(collection(db,'contactChunks'))}catch(e){if(lxIsPermDenied(e)){sharedDenied=lxPermMsg('shared contacts');snap={docs:[]}}else throw e}
+ let rows=[];
  chunkDocs(snap).forEach(d=>{(d.data().rows||[]).forEach(c=>rows.push(Array.isArray(c)?{name:c[0]||'',title:c[1]||'',company:c[2]||'',industry:c[3]||'',linkedin:c[4]||'',email:c[5]||'',source:'LeadXII list',status:'New'}:c))});
  lxChunkCounts.contacts=chunkDocs(snap).length;
  const clean=lxCleanContacts(rows);
  if(clean.length){S.contacts=clean}
- const cs=await getDocs(collection(db,'companyChunks'));let cr=[];
+ let cs;try{cs=await getDocs(collection(db,'companyChunks'))}catch(e){if(lxIsPermDenied(e)){sharedDenied=sharedDenied||lxPermMsg('shared companies');cs={docs:[]}}else throw e}
+ let cr=[];
  chunkDocs(cs).forEach(d=>cr=cr.concat(d.data().rows||[]));
  lxChunkCounts.companies=chunkDocs(cs).length;
  let companies=lxCleanCompanies(cr);
  if(!companies.length&&S.contacts.length>2)companies=lxDeriveCompanies(S.contacts);
  if(companies.length)S.companies=companies;
- try{const st=await getDoc(doc(db,'companyChunks','appState'));if(st.exists()){const d=st.data();if(Array.isArray(d.lists))S.lists=d.lists;if(Array.isArray(d.sequences))S.sequences=d.sequences;if(Array.isArray(d.templates))S.templates=d.templates;if(Array.isArray(d.views))S.views=d.views;if(d.settings)S.settings=Object.assign({},S.settings,d.settings);if(d.chunkCounts){lxChunkCounts.contacts=Math.max(lxChunkCounts.contacts||0,d.chunkCounts.contacts||0);lxChunkCounts.companies=Math.max(lxChunkCounts.companies||0,d.chunkCounts.companies||0)}window.lxAppStateLoaded=true}}catch(e){console.warn('appState load',e)}
+ const _us=await lxLoadUserState();window.lxUserStateSource=_us.source;
+ if(!lxIsOwner()){/* don't leak previous (owner) browser-local fields to another account */
+   S.emails=[];S.accounts=[];S.gmailAccounts=[];S.outlookAccounts=[];S.activity=[];S.queue=[];S.importHistory=[];S.exportHistory=[];
+   if(sharedDenied){S.contacts=[];S.companies=[]}}
+ if(_us.denied&&!sharedDenied)sharedDenied=lxPermMsg('your private lists/sequences');
+ if(sharedDenied){const _e=document.getElementById('lx-e');if(_e)_e.textContent=sharedDenied;window.lxAccessBlocked=sharedDenied}
  lxCleanState();window.lxLoaded=true;if(typeof lxSetSyncState==='function')lxSetSyncState('loaded','Loaded from Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
- try{localStorage.setItem('leadxii_v2',JSON.stringify(S))}catch(e){try{localStorage.setItem('leadxii_v2',JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})))}catch(e2){}}
- render();document.getElementById('lx-login')?.remove();
- const el=document.getElementById('lx-connect-status');if(el)el.textContent='Signed in. '+S.contacts.length.toLocaleString()+' contacts, '+S.companies.length.toLocaleString()+' companies loaded.';
+ try{localStorage.setItem(window.lxStorageKey,JSON.stringify(S))}catch(e){try{localStorage.setItem(window.lxStorageKey,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})))}catch(e2){}}
+ render();
+ if(sharedDenied&&!S.contacts.length&&!lxIsOwner()){/* keep login card visible with clear message + allow sign out/retry */
+   const _e=document.getElementById('lx-e');if(_e)_e.innerHTML='';if(_e)_e.textContent=sharedDenied+' ';
+   const _b=document.createElement('button');_b.type='button';_b.textContent='Sign out';_b.style.cssText='padding:8px 14px;margin-top:8px';_b.onclick=()=>lxSignOut();if(_e)_e.appendChild(_b);
+ }else document.getElementById('lx-login')?.remove();
+ const el=document.getElementById('lx-connect-status');if(el)el.textContent=(sharedDenied?sharedDenied+' ':'')+'Signed in as '+(lxUser.email||'')+(lxIsOwner()?' (owner)':' (your lists/sequences are private; shared contacts/companies read-only)')+'. '+S.contacts.length.toLocaleString()+' contacts, '+S.companies.length.toLocaleString()+' companies loaded.';
  if(S.settings&&S.settings.mustChangePassword){alert('First login: please change your password using Change password (bottom right).')}
 }
 window.lxLoaded=false;
-window.lxSync=()=>{if(!window.lxLoaded||!lxUser||typeof S==="undefined"||!S)return;clearTimeout(lxTimer);if(typeof lxSetSyncState==='function')lxSetSyncState('syncing','Saving to Firebase...',false);lxTimer=setTimeout(async()=>{try{
+window.lxSync=()=>{if(!window.lxLoaded||!window.lxApproved||!lxUser||typeof S==="undefined"||!S)return;clearTimeout(lxTimer);if(typeof lxSetSyncState==='function')lxSetSyncState('syncing','Saving to Firebase...',false);lxTimer=setTimeout(async()=>{try{
  lxCleanState();
- if(S.contacts.length<100){ /* anti-wipe guard: never overwrite contact/company chunks from a small/sample workspace, but lists/sequences/settings still persist */
-  await setDoc(doc(db,'companyChunks','appState'),{lists:S.lists||[],sequences:S.sequences||[],templates:S.templates||[],views:S.views||[],settings:S.settings||{},chunkCounts:lxChunkCounts,updatedAt:new Date().toISOString()});
-  if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Lists/sequences/settings saved to Firebase',true);return}
+ /* every user saves ONLY their own lists/sequences/templates/views/settings */
+ try{await setDoc(lxUserStateRef(),lxAppStatePayload())}catch(e){if(!(lxIsOwner()&&lxIsPermDenied(e)))throw e;console.warn('per-user write denied (rules not published yet) - owner continues with legacy shared state')}
+ if(!lxIsOwner()){
+   if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Your lists/sequences/settings saved to your account. Shared contacts/companies are read-only for your account.',true);
+   const el=document.getElementById('lx-connect-status');if(el)el.textContent='Saved your lists/sequences/settings ('+(lxUser.email||'')+') '+new Date().toLocaleTimeString();
+   return}
+ if(S.contacts.length<100){ /* anti-wipe guard: never overwrite shared chunks from a small/sample workspace */
+  await setDoc(lxSharedStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts}));
+  if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Lists/sequences/settings saved to Firebase (owner)',true);return}
  const writeChunks=async(coll,rows,oldCount)=>{const n=Math.ceil(rows.length/800);for(let i=0;i<n;i++)await setDoc(doc(db,coll,'chunk'+i),{rows:rows.slice(i*800,(i+1)*800)});for(let i=n;i<oldCount;i++)await deleteDoc(doc(db,coll,'chunk'+i));return n};
  lxChunkCounts.contacts=await writeChunks('contactChunks',S.contacts,lxChunkCounts.contacts||0);
  lxChunkCounts.companies=await writeChunks('companyChunks',S.companies,lxChunkCounts.companies||0);
- await setDoc(doc(db,'companyChunks','appState'),{lists:S.lists||[],sequences:S.sequences||[],templates:S.templates||[],views:S.views||[],settings:S.settings||{},chunkCounts:lxChunkCounts,updatedAt:new Date().toISOString()});
+ try{await setDoc(lxUserStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts}))}catch(e){if(!lxIsPermDenied(e))throw e}
+ await setDoc(lxSharedStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts})); /* legacy backup, owner only */
  if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Saved to Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
  const el=document.getElementById('lx-connect-status');if(el)el.textContent='Synced '+new Date().toLocaleTimeString()+' - '+S.contacts.length.toLocaleString()+' contacts, '+S.companies.length.toLocaleString()+' companies.';
-}catch(e){console.error('LeadXII sync failed',e);if(typeof lxSetSyncState==='function')lxSetSyncState('failed','Firebase save failed (changes kept pending): '+e.message,false);const el=document.getElementById('lx-connect-status');if(el)el.textContent='Sync failed: '+e.message}},4000)};
+}catch(e){console.error('LeadXII sync failed',e);const _m=lxIsPermDenied(e)?lxPermMsg('saving'):('Firebase save failed (changes kept pending): '+e.message);if(typeof lxSetSyncState==='function')lxSetSyncState('failed',_m,false);const el=document.getElementById('lx-connect-status');if(el)el.textContent='Sync failed: '+_m}},4000)};
+window.lxListApproved=async()=>{if(!lxIsOwner())throw new Error('Owner only');const snap=await getDocs(collection(db,'approvedEmails'));return snap.docs.map(d=>d.id).sort()};
+window.lxAddApproved=async email=>{if(!lxIsOwner())throw new Error('Owner only');const em=lxNormEmail(email);
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))throw new Error('Enter a valid email');
+ if(em===LX_OWNER_EMAIL)throw new Error('Owner is already approved');
+ await setDoc(lxApprovedRef(em),{email:em,approvedBy:LX_OWNER_EMAIL,approvedAt:new Date().toISOString()});return em};
+window.lxRemoveApproved=async email=>{if(!lxIsOwner())throw new Error('Owner only');const em=lxNormEmail(email);
+ if(em===LX_OWNER_EMAIL)throw new Error('Owner cannot be removed');
+ await deleteDoc(lxApprovedRef(em));return em};
+window.lxRenderApprovedAdmin=async()=>{const host=document.getElementById('lx-approved-admin');if(!host)return;
+ if(!lxIsOwner()){host.textContent='Owner only.';return}
+ host.textContent='Loading approved emails...';
+ let emails=[];try{emails=await window.lxListApproved()}catch(e){host.textContent='Could not load approved emails: '+(lxIsPermDenied(e)?'publish the updated allowlist Firestore rules first (firestore-rules-per-user.txt), then reload.':e.message);return}
+ host.textContent='';
+ const row=document.createElement('div');row.className='row';
+ const inp=document.createElement('input');inp.id='lx-approved-email';inp.placeholder='person@example.com';inp.style.flex='1';inp.autocomplete='off';
+ const add=document.createElement('button');add.className='btn';add.textContent='Approve email';
+ add.onclick=async()=>{add.disabled=true;try{const em=await window.lxAddApproved(inp.value);if(typeof toast==='function')toast('Approved: '+em);await window.lxRenderApprovedAdmin()}catch(e){alert(e.message);add.disabled=false}};
+ inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add.click()}};
+ row.appendChild(inp);row.appendChild(add);host.appendChild(row);
+ const note=document.createElement('p');note.className='small';note.textContent=emails.length?('Approved ('+emails.length+'):'):'No approved emails yet. Owner always has access.';host.appendChild(note);
+ emails.forEach(em=>{const d=document.createElement('div');const sp=document.createElement('span');sp.textContent=em+' ';
+   const rm=document.createElement('button');rm.className='danger';rm.textContent='Remove';
+   rm.onclick=async()=>{if(!confirm('Remove approval for '+em+'? They will see no contacts on next sign-in/reload.'))return;rm.disabled=true;try{await window.lxRemoveApproved(em);if(typeof toast==='function')toast('Removed: '+em);await window.lxRenderApprovedAdmin()}catch(e){alert(e.message);rm.disabled=false}};
+   d.appendChild(sp);d.appendChild(rm);host.appendChild(d)})};
 window.lxLogin=async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,document.getElementById('lx-u').value.trim(),document.getElementById('lx-p').value)}catch(err){document.getElementById('lx-e').textContent=err.message}return false};
+window.lxSignUp=async e=>{if(e)e.preventDefault();const em=document.getElementById('lx-u').value.trim(),pw=document.getElementById('lx-p').value,err=document.getElementById('lx-e');
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){err.textContent='Enter a valid email first.';return false}
+ if(!pw||pw.length<6){err.textContent='Password must be at least 6 characters.';return false}
+ try{err.textContent='Creating account...';await createUserWithEmailAndPassword(auth,em,pw);/* onAuthStateChanged loads empty private workspace; mustChangePassword stays false - user chose this password */}
+ catch(ex){err.textContent=ex.code==='auth/email-already-in-use'?'Account already exists - use Login (or Forgot password).':ex.message}
+ return false};
+window.lxForgot=async e=>{if(e)e.preventDefault();const em=document.getElementById('lx-u').value.trim(),err=document.getElementById('lx-e');
+ if(!em){err.textContent='Enter your email first, then Forgot password.';return false}
+ try{await sendPasswordResetEmail(auth,em);err.textContent='Password reset email sent to '+em}catch(ex){err.textContent=ex.message}
+ return false};
 window.lxSignOut=async()=>{if(!confirm('Sign out of LeadXII?'))return;await signOut(auth);location.reload()};
 window.lxChangePassword=async()=>{if(!lxUser){alert('Sign in first.');return}const p=prompt('New password (min 6 characters). You may need to sign in again first if Firebase asks.');if(!p)return;if(p.length<6){alert('Password too short.');return}try{await updatePassword(lxUser,p);S.settings.mustChangePassword=false;save();alert('Password changed.')}catch(e){if(confirm('Firebase needs a recent login ('+e.message+'). Send password reset email to '+lxUser.email+'?')){await sendPasswordResetEmail(auth,lxUser.email);alert('Reset email sent.')}}};
-onAuthStateChanged(auth,u=>{lxUser=u;if(u)lxLoad().catch(e=>{const el=document.getElementById('lx-e');if(el)el.textContent=e.message;console.error(e)})});
+onAuthStateChanged(auth,u=>{lxUser=u;window.lxLoaded=false;if(u)lxLoad().catch(e=>{const el=document.getElementById('lx-e');if(el)el.textContent=lxIsPermDenied(e)?lxPermMsg('LeadXII data'):e.message;console.error(e)})});
 </script>
 <script src="https://accounts.google.com/gsi/client" async defer></script><script>
 window.lxGmail=()=>{const st=document.getElementById('lx-connect-status');
