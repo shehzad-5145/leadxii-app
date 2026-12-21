@@ -557,16 +557,16 @@ function askExport(){if(!lastAsk)return;const cols=S.columns[lastAsk.kind];downl
 
 function fillTemplate(tpl,r){const first=(r.firstName||(r.name||'').split(' ')[0]||'there');return tpl.replace(/\{\{firstName\}\}/g,first).replace(/\{\{name\}\}/g,r.name||'').replace(/\{\{company\}\}/g,r.company||r.name||'your company').replace(/\{\{signal\}\}/g,r.signals||r.buyingIntent||r.hiring||'your recent growth').replace(/\{\{signature\}\}/g,S.settings.signature||'')}
 function vEmail(){const sent=S.emails.filter(e=>e.status==='sent-manual').length,rep=S.emails.filter(e=>e.status==='replied').length,bou=S.emails.filter(e=>e.status==='bounced').length;
-return '<h1>Email &amp; Outreach</h1>'+gmailBannerHTML()+gmailCardHTML()+'<div class="notice">Honest limits: this single file does not sync Gmail or send bulk email by itself. Drafts are generated locally, sending opens your mail app (mailto) or queues for a connected account you set up later. Nothing is marked sent unless you log it. Offline tasks queue safely.</div>'
+return '<h1>Email &amp; Outreach</h1>'+gmailBannerHTML()+gmailCardHTML()+'<div class="notice">Honest limits: no Gmail inbox sync and no bulk/auto-send. With Gmail connected for this session you can send ONE email at a time (draft or sequence step), always after a confirmation showing recipient, subject and body. Otherwise drafts are local: mailto, queue, or manual log. Offline tasks queue safely.</div>'
 +'<div class="grid">'+metric('Sent (manual log)',sent)+metric('Replies',rep)+metric('Bounces',bou)+metric('Queued',S.queue.filter(q=>/email|outreach/i.test(q.kind)).length)+metric('Suppressed / unsubscribed',S.suppression.length)+'</div>'
 +'<h2>Local draft generator (labelled local draft, not cloud AI)</h2>'+gmailFromLine()+'<div class="card"><div class="row"><select id="draftKind"><option value="contact">Contact</option><option value="company">Company</option></select>'
 +'<select id="draftRecord" style="flex:1">'+S.contacts.slice(0,300).map(c=>'<option value="contact:'+c.id+'">'+esc(c.name)+' - '+esc(c.company||'')+'</option>').join('')+S.companies.slice(0,300).map(c=>'<option value="company:'+c.id+'">'+esc(c.name)+'</option>').join('')+'</select>'
 +'<select id="draftTpl">'+S.templates.map((t,i)=>'<option value="'+i+'">'+esc(t.name)+'</option>').join('')+'</select><button class="btn" onclick="genDraft()">Generate local draft</button></div>'
 +'<label>Subject</label><input id="draftSubject" style="width:100%"><label>Body</label><textarea id="draftBody" rows="9" style="width:100%"></textarea>'
-+'<p class="row"><button onclick="draftMailto()">Open in mail app (mailto)</button><button onclick="draftQueue()">Queue send task</button><button onclick="draftLogSent()">Log as sent manually</button><button onclick="download(\'leadxii-draft.txt\',document.getElementById(\'draftSubject\').value+\'\\n\\n\'+document.getElementById(\'draftBody\').value,\'text/plain\')">Export draft</button></p></div>'
++'<p class="row"><button class="btn" onclick="draftGmailSend()">Send via Gmail (one, with confirmation)</button><button onclick="draftMailto()">Open in mail app (mailto)</button><button onclick="draftQueue()">Queue send task</button><button onclick="draftLogSent()">Log as sent manually</button><button onclick="download(\'leadxii-draft.txt\',document.getElementById(\'draftSubject\').value+\'\\n\\n\'+document.getElementById(\'draftBody\').value,\'text/plain\')">Export draft</button></p></div>'
 +'<h2>Templates</h2><div class="card">'+S.templates.map((t,i)=>'<div><b>'+esc(t.name)+'</b> - '+esc(t.subject)+' <button class="danger" onclick="delSyncItem(\'templates\',"+i+")">Delete</button></div>').join('')
 +'<div class="formgrid"><div><label>Template name</label><input id="tplName"></div><div><label>Subject ({{company}} etc.)</label><input id="tplSubject"></div></div><label>Body</label><textarea id="tplBody" rows="4" style="width:100%"></textarea><p><button onclick="addTemplate()">Add template</button></p></div>'
-+'<h2>Follow-up sequences &amp; scheduled queue</h2><div class="card">'+S.sequences.map((s,i)=>'<div><b>'+esc(s.name)+'</b> - '+esc(s.steps)+' <button class="danger" onclick="delSyncItem(\'sequences\',"+i+")">Delete</button></div>').join('')
++'<h2>Follow-up sequences &amp; scheduled queue</h2><div class="card">'+S.sequences.map((s,i)=>'<div><b>'+esc(s.name)+'</b> - '+esc(s.steps)+' <button class="btn" onclick="seqGmailSend('+i+')">Send step via Gmail</button> <button class="danger" onclick="delSyncItem(\'sequences\',"+i+")">Delete</button></div>').join('')+'<p class="small">Send step via Gmail sends ONE email to ONE recipient after a confirmation showing recipient, subject and body (uses the draft above if filled). No bulk or automatic sequence sending.</p><p class="row"><button onclick="lxGmailTestSend()">Send Gmail test to myself</button></p>'
 +'<div class="row"><input id="seqName" placeholder="Sequence name"><input id="seqSteps" placeholder="Steps, e.g. Day 0; Day 3; Day 7" style="flex:1"><button onclick="addSequence()">Add sequence</button></div>'+queueTable()+'</div>'
 +'<h2>Email accounts</h2><div class="card"><p class="small">Account records only - no real Gmail/Outlook sync in this file. Connect accounts later through Integrations with official OAuth; never paste passwords here.</p>'
 +S.accounts.map((a,i)=>'<div>'+esc(a.label)+' - '+esc(a.email)+' ('+esc(a.provider)+') <button class="danger" onclick="delSyncItem(\'accounts\',"+i+")">Remove</button></div>').join('')
@@ -755,15 +755,126 @@ function openExternal(url){
 }
 
 /* ---------- Gmail / Outlook mail cards (shared by Email, Integrations, Settings) ---------- */
-function gmailStatusText(){gmailGuard();const g=mailConnected('gmail');if(g.length)return 'Connected - '+g.map(function(a){return a.email}).join(', ');if(S.gmail.pendingProvider==='gmail')return 'Pending - connect opened, waiting for you to confirm the address below';return 'Not connected'}
-function gmailBannerHTML(){gmailGuard();const g=mailConnected('gmail');if(!g.length)return '';return '<div class="notice" style="border-left:4px solid #2e7d32">Gmail connected via Muse - Edison can draft/send with your approval. In-app live Gmail sync needs the backend; use the Sync package / Edison for now.</div>'}
+
+/* ---------- Gmail session (OAuth token, this browser session only) ----------
+   Single source of truth: window._lxGmailToken (+ expiry). It is never
+   persisted, so a reload always starts Not connected. Dashboard, banner,
+   mail card, integrations and the Connect panel all read this state. */
+function lxGmailConnected(){
+  if(!window._lxGmailToken)return false;
+  if(window._lxGmailExpiresAt&&Date.now()>window._lxGmailExpiresAt-30000){
+    window._lxGmailToken='';window._lxGmailConnectedAt='';window._lxGmailExpiresAt=0;return false;
+  }
+  return true;
+}
+function lxGmailStatusText(){
+  return lxGmailConnected()
+    ? 'Connected for sending (this browser session only - reconnect after reload)'
+    : 'Not connected (session only - use Connect > Gmail; reconnect after reload)';
+}
+function lxGmailRefreshUI(msg){
+  const text=msg||('Gmail: '+lxGmailStatusText());
+  const gs=document.getElementById('lx-gmail-status');if(gs)gs.textContent=text;
+  const st=document.getElementById('lx-connect-status');if(st)st.textContent=text;
+  /* Re-render so dashboard/cards stop showing stale status, preserving any
+     draft being typed on the Email page. */
+  const ds=document.getElementById('draftSubject'),db=document.getElementById('draftBody');
+  const keepS=ds?ds.value:null,keepB=db?db.value:null;
+  if(typeof render==='function')render();
+  const ds2=document.getElementById('draftSubject'),db2=document.getElementById('draftBody');
+  if(ds2&&keepS!==null)ds2.value=keepS;
+  if(db2&&keepB!==null)db2.value=keepB;
+  const gs2=document.getElementById('lx-gmail-status');if(gs2)gs2.textContent=text;
+}
+function lxGmailDisconnect(){
+  window._lxGmailToken='';window._lxGmailConnectedAt='';window._lxGmailExpiresAt=0;
+  lxGmailRefreshUI('Gmail: Not connected (disconnected for this session).');
+  if(typeof toast==='function')toast('Gmail disconnected for this session.');
+}
+function lxB64UrlUtf8(str){
+  const bytes=new TextEncoder().encode(str);let bin='';
+  for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function lxGmailRaw(to,subject,body){
+  const subj=/^[\x20-\x7E]*$/.test(subject)?subject:'=?UTF-8?B?'+lxB64UrlUtf8(subject).replace(/-/g,'+').replace(/_/g,'/')+'?=';
+  const mime='To: '+to+'\r\nSubject: '+subj+'\r\nContent-Type: text/plain; charset="UTF-8"\r\nMIME-Version: 1.0\r\n\r\n'+body;
+  return lxB64UrlUtf8(mime);
+}
+/* One email at a time, always with a confirmation showing the exact
+   recipient/subject/body. No bulk or automatic sending. Session cap: 10. */
+async function lxGmailSendOne(opts){
+  const to=String((opts&&opts.to)||'').trim();
+  const subject=String((opts&&opts.subject)||'').trim();
+  const body=String((opts&&opts.body)||'');
+  if(!lxGmailConnected()){alert('Gmail is not connected for this session. Use Connect > Gmail first, then try again.');lxGmailRefreshUI();return false;}
+  if(!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to)){alert('Enter one valid recipient email address (no lists, no commas). Nothing was sent.');return false;}
+  if(typeof S!=='undefined'&&S.suppression&&S.suppression.includes(to.toLowerCase())){alert(to+' is on the suppression/unsubscribe list. Nothing was sent.');return false;}
+  if(!subject||subject.length>200){alert('Subject is required and must be 200 characters or less. Nothing was sent.');return false;}
+  if(!body.trim()||body.length>10000){alert('Body is required and must be 10,000 characters or less. Nothing was sent.');return false;}
+  window._lxGmailSendCount=window._lxGmailSendCount||0;
+  if(window._lxGmailSendCount>=10){alert('Session safety cap reached: 10 Gmail sends this session. Reload and reconnect to reset. Nothing was sent.');return false;}
+  const ok=confirm('Send this ONE email via Gmail now?\n\nTo: '+to+'\nSubject: '+subject+'\n\n'+body+'\n\nNo other recipients. This cannot be undone.');
+  if(!ok)return false;
+  window._lxGmailSendCount++;
+  try{
+    const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
+      method:'POST',
+      headers:{'Authorization':'Bearer '+window._lxGmailToken,'Content-Type':'application/json'},
+      body:JSON.stringify({raw:lxGmailRaw(to,subject,body)})
+    });
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok){
+      if(r.status===401||r.status===403){window._lxGmailToken='';window._lxGmailExpiresAt=0;lxGmailRefreshUI('Gmail: Not connected (token expired or rejected - reconnect).');}
+      alert('Gmail send failed ('+r.status+'): '+((data.error&&data.error.message)||'unknown error')+'. Nothing was marked sent.');
+      return false;
+    }
+    if(typeof S!=='undefined'){
+      S.emails.unshift({id:(data&&data.id)||uid(),at:new Date().toISOString(),to:to,subject:subject,status:'sent-gmail',source:(opts&&opts.source)||'Gmail'});
+      logActivity('email','Sent via Gmail to '+to+': '+subject);
+      save();
+    }
+    lxGmailRefreshUI('Gmail: '+lxGmailStatusText()+' Last send: '+to);
+    toast('Sent via Gmail to '+to);
+    return true;
+  }catch(e){
+    alert('Gmail send failed: '+e.message+'. Nothing was marked sent.');
+    return false;
+  }
+}
+function lxGmailTestSend(){
+  const pre=(S.settings&&S.settings.defaultSendingAccount)||(mailConnected('gmail')[0]||{}).email||'';
+  const to=prompt('Test send to yourself - your email address:',pre);
+  if(!to)return;
+  lxGmailSendOne({to:to,subject:'LeadXII Gmail test',body:'This is a test email from LeadXII, sent via Gmail with your confirmation.\n\nIf you received this, Gmail sending works for this browser session.',source:'Gmail test'});
+}
+function draftGmailSend(){
+  const r=draftRecord();
+  const to=r.email||prompt('Recipient email (one address):','');
+  if(!to)return;
+  lxGmailSendOne({to:to,subject:$('#draftSubject').value,body:$('#draftBody').value,source:'Draft'});
+}
+function seqGmailSend(i){
+  const seq=S.sequences[i];if(!seq)return;
+  const to=prompt('Send ONE step of "'+seq.name+'" via Gmail.\nRecipient email (one address):','');
+  if(!to)return;
+  const ds=document.getElementById('draftSubject'),db=document.getElementById('draftBody');
+  let subject=ds?ds.value.trim():'',body=db?db.value:'';
+  if(!subject)subject=prompt('Subject:',(S.templates[0]&&S.templates[0].subject)||seq.name)||'';
+  if(!body.trim())body=prompt('Body (step: '+seq.steps+'):',(S.templates[0]&&S.templates[0].body)||'')||'';
+  lxGmailSendOne({to:to,subject:subject,body:body,source:'Sequence: '+seq.name});
+}
+function gmailStatusText(){gmailGuard();if(lxGmailConnected())return lxGmailStatusText();const g=mailConnected('gmail');if(g.length)return 'Not connected for sending this session (recorded account: '+g.map(function(a){return a.email}).join(', ')+' - use Connect > Gmail)';if(S.gmail.pendingProvider==='gmail')return 'Pending - connect opened, waiting for you to confirm the address below';return 'Not connected'}
+function gmailBannerHTML(){gmailGuard();if(lxGmailConnected())return '<div class="notice" style="border-left:4px solid #2e7d32">Gmail connected for sending (this browser session only - reconnect after reload). Sends are one at a time, always with your confirmation. No bulk/auto-send.</div>';const g=mailConnected('gmail');if(!g.length)return '';return '<div class="notice">Gmail account recorded ('+esc(g.map(function(a){return a.email}).join(', '))+') but not connected for sending this session - use Connect &gt; Gmail. In-app live Gmail sync needs the backend.</div>'}
 function gmailFromLine(){const d=S.settings.defaultSendingAccount||'';return '<p class="small">Sending from (default account): <b>'+(d?esc(d):'not set - connect Gmail/Outlook below and pick a default')+'</b>. Drafts here are local; sending opens your mail app (mailto) or goes through Edison with your approval.</p>'}
 function mailToggle(key,label){gmailGuard();const on=!!S.gmail.settings[key];return '<label><input type="checkbox" '+(on?'checked':'')+' onchange="S.gmail.settings.'+key+'=this.checked;save();toast(\''+label+' \'+(this.checked?\'on\':\'off\'))"> '+label+' <span class="small">(applies when backend/Muse connection is active)</span></label><br>'}
 function mailCardHTML(p){
  gmailGuard();const cfg=MAIL_PROVIDERS[p],accts=mailAccounts(p),conn=mailConnected(p);
  const pending=S.gmail.pendingProvider===p;
  let h='<div class="card"><h2>'+cfg.label+' - connect via Muse (Edison)</h2>';
- h+='<p><span class="chip">'+esc(conn.length?('Connected - '+conn.length+' account'+(conn.length>1?'s':'')):(pending?'Pending':'Not connected'))+'</span> '+(conn.length?'<span class="chip">Edison can draft/send with approval</span>':'')+'</p>';
+ const sess=(p==='gmail'&&lxGmailConnected());
+ h+='<p><span class="chip">'+esc(sess?lxGmailStatusText():(conn.length?('Recorded - '+conn.length+' account'+(conn.length>1?'s':'')):(pending?'Pending':'Not connected')))+'</span> '+(sess?'<span class="chip">One-at-a-time send with confirmation</span>':(conn.length?'<span class="chip">Edison can draft/send with approval</span>':''))+'</p>';
+ if(p==='gmail')h+='<p class="row"><button class="btn" onclick="lxGmail()">Connect Gmail (this session)</button>'+(sess?'<button onclick="lxGmailTestSend()">Send test to myself</button><button class="danger" onclick="lxGmailDisconnect()">Disconnect Gmail (this session)</button>':'')+'</p><p class="small">Session connection is for sending only and ends on reload - reconnect each time. It is separate from the recorded Muse account below.</p>';
  h+='<p class="small">'+cfg.museWhat+' This app does not do Google/Microsoft sign-in itself and never asks for your password. Connecting happens on the official Muse page in your browser; this app only records the address you confirm, on this device.</p>';
  if(accts.length){h+=accts.map(function(a,i){return '<div>'+esc(a.email)+' <span class="chip">'+esc(a.status)+'</span> '+(S.settings.defaultSendingAccount===a.email?'<span class="chip">default sending</span>':'<button onclick="mailSetDefault(\''+p+'\',\''+a.id+'\')">Set as default sending</button>')+' <button class="danger" onclick="mailRemove(\''+p+'\','+i+')">Remove</button></div>'}).join('')}
  h+='<div class="row"><input id="mailAddr_'+p+'" placeholder="you@example.com" value="'+esc(S.gmail.pendingEmail||'')+'" style="flex:1"><button class="btn" onclick="mailStartConnect(\''+p+'\')">'+cfg.connectLabel+'</button></div>';
@@ -819,8 +930,8 @@ function gmailDefaultSelectHTML(){
  +'</select><p class="small">Choose a connected Gmail/Outlook address. Sending still goes through Edison (with your approval) or mailto - this app does not send mail itself.</p></div>';
 }
 function gmailDashCard(){
- gmailGuard();const g=mailConnected('gmail'),o=mailConnected('outlook');const ap=S.integrations['Apollo'];
- return '<div class="card"><p><b>Gmail:</b> '+(g.length?esc(g.map(function(a){return a.email}).join(', ')):'Not connected')+' - <b>Outlook:</b> '+(o.length?esc(o.map(function(a){return a.email}).join(', ')):'Not connected')+' - <b>Apollo:</b> '+(ap?esc(ap.status):'Connected via Edison (Free plan)')+'</p><p class="row"><button onclick="go(\'email\')">Email &amp; Outreach</button><button onclick="go(\'integrations\')">All integrations</button></p></div>';
+ gmailGuard();const g=mailConnected('gmail'),o=mailConnected('outlook');const ap=S.integrations['Apollo'];const sess=lxGmailConnected();
+ return '<div class="card"><p><b>Gmail:</b> '+esc(sess?lxGmailStatusText():'Not connected')+(g.length?' <span class="small">(recorded: '+esc(g.map(function(a){return a.email}).join(', '))+')</span>':'')+' - <b>Outlook:</b> '+(o.length?esc(o.map(function(a){return a.email}).join(', ')):'Not connected')+' - <b>Apollo:</b> '+(ap?esc(ap.status):'Connected via Edison (Free plan)')+'</p><p class="row"><button class="btn" onclick="lxGmail()">Connect Gmail</button>'+(sess?'<button onclick="lxGmailTestSend()">Send test to myself</button><button class="danger" onclick="lxGmailDisconnect()">Disconnect Gmail</button>':'')+'<button onclick="go(\'email\')">Email &amp; Outreach</button><button onclick="go(\'integrations\')">All integrations</button></p></div>';
 }
 
 /* ---------- Integration catalogue (blueprint list) ---------- */
@@ -851,9 +962,9 @@ const INT_DEFS=[
 ];
 function intStatus(d){
  const c=S.integrations[d.name]||{};
- if(d.kind==='mail'){const conn=mailConnected(d.provider);if(conn.length)return 'Connected - '+conn.map(function(a){return a.email}).join(', ');if(S.gmail&&S.gmail.pendingProvider===d.provider)return 'Pending - connect opened in browser';return 'Not connected'}
+ if(d.kind==='mail'){if(d.provider==='gmail'&&lxGmailConnected())return lxGmailStatusText();const conn=mailConnected(d.provider);if(conn.length)return (d.provider==='gmail'?'Not connected for sending this session (recorded: ':'Connected - ')+conn.map(function(a){return a.email}).join(', ')+(d.provider==='gmail'?')':'');if(S.gmail&&S.gmail.pendingProvider===d.provider)return 'Pending - connect opened in browser';return 'Not connected'}
  if(d.kind==='local')return 'Connected (offline, in this app)';
- if(d.kind==='workspace')return 'Gmail: '+(mailConnected('gmail').length?'connected':'not connected')+' - Calendar: not connected - Sheets: connected to Edison - Drive: disconnected by you';
+ if(d.kind==='workspace')return 'Gmail: '+(lxGmailConnected()?'connected for sending (session only)':'not connected for sending this session')+' - Calendar: not connected - Sheets: connected to Edison - Drive: disconnected by you';
  if(d.kind==='apikey'&&c.key)return 'Key saved on this device only';
  return c.status||'Not connected';
 }
@@ -933,7 +1044,7 @@ load();applyTheme();
 if(S.settings.pinHash){$('#lockScreen').style.display='block';$('#app').style.display='none'}
 render();
 </script>
-<script>window.addEventListener('load',()=>{const d=document.createElement('div');d.id='lx-connect';d.innerHTML='<b>Connect</b> <button onclick="lxGmail()">Gmail</button> <a target="_blank" rel="noopener" href="https://outlook.live.com">Outlook</a> <a target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/">LinkedIn</a> <button onclick="lxSignOut&&lxSignOut()">Sign out</button> <button onclick="lxChangePassword&&lxChangePassword()">Change password</button><div class="row" style="margin-top:6px"><input id="lxli" placeholder="LinkedIn profile URL (public details only)"><button onclick="lxLinkedIn()">Add</button></div><div id="lx-connect-status" class="small"></div>';document.body.appendChild(d)});
+<script>window.addEventListener('load',()=>{const d=document.createElement('div');d.id='lx-connect';d.innerHTML='<b>Connect</b> <button onclick="lxGmail()">Gmail</button> <button onclick="lxGmailDisconnect&&lxGmailDisconnect()">Disconnect Gmail</button> <a target="_blank" rel="noopener" href="https://outlook.live.com">Outlook</a> <a target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/">LinkedIn</a> <button onclick="lxSignOut&&lxSignOut()">Sign out</button> <button onclick="lxChangePassword&&lxChangePassword()">Change password</button><div class="row" style="margin-top:6px"><input id="lxli" placeholder="LinkedIn profile URL (public details only)"><button onclick="lxLinkedIn()">Add</button></div><div id="lx-gmail-status" class="small">Gmail: Not connected (session only - reconnect after reload)</div><div id="lx-connect-status" class="small"></div>';document.body.appendChild(d)});
 function lxLinkedIn(){const u=document.getElementById('lxli').value.trim();const m=u.match(/linkedin\.com\/in\/([^/?#]+)/i);if(!m){alert('Paste a LinkedIn profile URL like linkedin.com/in/name');return}const url='https://www.linkedin.com/in/'+m[1];if(S.contacts.some(c=>String(c.linkedin||'').toLowerCase().includes('/in/'+m[1].toLowerCase()))){alert('This LinkedIn profile is already in contacts.');return}let name=m[1].replace(/-\d+$/,'').replace(/[-_]+/g,' ').trim().replace(/\b\w/g,c=>c.toUpperCase());name=prompt('Name (public profile)',name)||name;const title=prompt('Role/title (public, blank if unknown)','')||'';const company=prompt('Company (public, blank if unknown)','')||'';const location=prompt('Location (public, blank if unknown)','')||'';S.contacts.unshift({id:'li'+Date.now(),name,title,company,location,linkedin:url,source:'LinkedIn public URL',status:'New'});if(company&&!S.companies.some(c=>lxNorm(c.name)===lxNorm(company)))S.companies.unshift({id:'co'+Date.now(),name:company,location,status:'New',source:'LinkedIn public URL'});save();render();toast('Added '+name+' from public LinkedIn URL')}</script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,updatePassword,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
@@ -981,6 +1092,6 @@ onAuthStateChanged(auth,u=>{lxUser=u;if(u)lxLoad().catch(e=>{const el=document.g
 <script src="https://accounts.google.com/gsi/client" async defer></script><script>
 window.lxGmail=()=>{const st=document.getElementById('lx-connect-status');
  if(!window.google||!google.accounts||!google.accounts.oauth2){alert('Google sign-in library still loading or blocked. Wait a few seconds, allow pop-ups, then tap Gmail again.');return}
- try{google.accounts.oauth2.initTokenClient({client_id:'1086355502312-4ji9q07lg5cda8kaj0s4p8drcdk69ebi.apps.googleusercontent.com',scope:'https://www.googleapis.com/auth/gmail.send',callback:r=>{if(r&&r.access_token){window._lxGmailToken=r.access_token;window._lxGmailConnectedAt=new Date().toISOString();if(st)st.textContent='Gmail connected for sending (this browser session only - reconnect after reload).';alert('Gmail connected for this session.')}else{if(st)st.textContent='Gmail not connected.';alert('Gmail not connected: '+((r&&r.error)||'no token returned'))}},error_callback:e=>{if(st)st.textContent='Gmail connect error: '+(e&&e.type||'unknown');alert('Gmail connect failed: '+((e&&(e.message||e.type))||'unknown')+'. Only the approved test account can connect while the app is in Testing.')}}).requestAccessToken({prompt:'consent'})}catch(e){alert('Gmail connect failed: '+e.message)}};
+ try{google.accounts.oauth2.initTokenClient({client_id:'1086355502312-4ji9q07lg5cda8kaj0s4p8drcdk69ebi.apps.googleusercontent.com',scope:'https://www.googleapis.com/auth/gmail.send',callback:r=>{if(r&&r.access_token){window._lxGmailToken=r.access_token;window._lxGmailConnectedAt=new Date().toISOString();window._lxGmailExpiresAt=Date.now()+((r.expires_in||3600)*1000);if(typeof lxGmailRefreshUI==='function')lxGmailRefreshUI('Gmail connected for sending (this browser session only - reconnect after reload).');else if(st)st.textContent='Gmail connected for sending (this browser session only - reconnect after reload).';alert('Gmail connected for this session.')}else{window._lxGmailToken='';window._lxGmailExpiresAt=0;if(typeof lxGmailRefreshUI==='function')lxGmailRefreshUI('Gmail: Not connected.');else if(st)st.textContent='Gmail not connected.';alert('Gmail not connected: '+((r&&r.error)||'no token returned'))}},error_callback:e=>{window._lxGmailToken='';window._lxGmailExpiresAt=0;if(typeof lxGmailRefreshUI==='function')lxGmailRefreshUI('Gmail connect error: '+(e&&e.type||'unknown'));else if(st)st.textContent='Gmail connect error: '+(e&&e.type||'unknown');alert('Gmail connect failed: '+((e&&(e.message||e.type))||'unknown')+'. Only the approved test account can connect while the app is in Testing.')}}).requestAccessToken({prompt:'consent'})}catch(e){alert('Gmail connect failed: '+e.message)}};
 </script></body>
 </html>
