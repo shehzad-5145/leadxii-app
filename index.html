@@ -1351,7 +1351,7 @@ window.lxSync=()=>{if(!window.lxLoaded||!window.lxApproved||!lxUser||typeof S===
   await setDoc(lxSharedStateRef(),Object.assign(lxAppStatePayload(),{chunkCounts:lxChunkCounts}));
   window.lxDirty.appState=false;
   if(typeof lxSetSyncState==='function')lxSetSyncState('synced','Lists/sequences/settings saved to Firebase (owner)',true);return}
- const CS=2000,MAXBYTES=750000;
+ const CS=2000,MAXBYTES=750000;let writes=0;
  /* 2000 rows/chunk; a fat chunk (>750KB JSON, Firestore limit 1MB) splits into
     chunk{i}, chunk{i}_1... sub-docs - no rows dropped, load reads them in order. */
  const writeChunk=async(coll,rows,i)=>{
