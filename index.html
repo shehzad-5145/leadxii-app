@@ -49,6 +49,16 @@ details{border:1px solid var(--border);border-radius:11px;padding:10px 13px;marg
 #lx-connect{position:fixed;right:12px;bottom:12px;z-index:9998;background:var(--surface);color:var(--text);border:1px solid var(--border);padding:10px;border-radius:12px;box-shadow:0 2px 12px #0003;font-family:Arial;max-width:min(94vw,430px)}
 #lx-connect .row{gap:6px}#lx-connect input{flex:1;min-width:150px}
 @media(max-width:760px){#lx-connect{left:8px;right:8px;bottom:8px}}
+#lx-gmail-modal-bg{position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+#lx-gmail-modal{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:15px;padding:18px;width:100%;max-width:560px;max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;box-shadow:0 8px 32px rgba(0,0,0,.35)}
+#lx-gmail-modal h2{margin:0 0 4px}
+#lx-gmail-modal label{margin-top:12px}
+#lx-gmail-modal input,#lx-gmail-modal textarea{width:100%;box-sizing:border-box}
+#lx-gmail-modal textarea{min-height:150px;resize:vertical}
+#lx-gmail-modal .lx-gmail-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
+#lx-gmail-modal .lx-gmail-actions button{min-height:42px;padding:9px 18px}
+#lx-gmail-modal-error{color:var(--bad);font-size:13px;margin-top:10px;min-height:18px}
+@media(max-width:760px){#lx-gmail-modal{padding:14px}#lx-gmail-modal .lx-gmail-actions button{flex:1}}
 </style>
 </head>
 <body><div id="lx-login" style="position:fixed;inset:0;background:#0f172a;color:#fff;z-index:99999;display:flex;align-items:center;justify-content:center;font-family:Arial"><form onsubmit="return lxLogin(event)" style="background:#1e293b;padding:28px;border-radius:16px;width:320px"><h2>LeadXII Login</h2><input id="lx-u" placeholder="Email" style="width:100%;padding:12px;margin:8px 0;box-sizing:border-box"><input id="lx-p" type="password" placeholder="Password" style="width:100%;padding:12px;margin:8px 0;box-sizing:border-box"><button style="width:100%;padding:12px;background:#14b8a6;border:0;color:#fff;font-weight:bold">Login</button><p id="lx-e"></p></form></div><script>window.lxReady=false;</script>
@@ -801,21 +811,94 @@ function lxGmailRaw(to,subject,body){
   const mime='To: '+to+'\r\nSubject: '+subj+'\r\nContent-Type: text/plain; charset="UTF-8"\r\nMIME-Version: 1.0\r\n\r\n'+body;
   return lxB64UrlUtf8(mime);
 }
-/* One email at a time, always with a confirmation showing the exact
-   recipient/subject/body. No bulk or automatic sending. Session cap: 10. */
+/* In-page confirmation modal for Gmail sends. Native prompt()/confirm()
+   are auto-dismissed by some browsers/automation and are poor UX, so all
+   Gmail send flows (test, draft, sequence) go through this dialog instead.
+   Resolves to {to,subject,body} on Send, or null on Cancel/Escape/backdrop.
+   Validation errors are shown inside the modal and keep it open. */
+function lxGmailValidate(to,subject,body){
+  if(!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to))return 'Enter one valid recipient email address (no lists, no commas). Nothing was sent.';
+  if(typeof S!=='undefined'&&S.suppression&&S.suppression.includes(to.toLowerCase()))return to+' is on the suppression/unsubscribe list. Nothing was sent.';
+  if(!subject||subject.length>200)return 'Subject is required and must be 200 characters or less. Nothing was sent.';
+  if(!body.trim()||body.length>10000)return 'Body is required and must be 10,000 characters or less. Nothing was sent.';
+  return '';
+}
+function lxGmailConfirmModal(opts){
+  opts=opts||{};
+  return new Promise(function(resolve){
+    const old=document.getElementById('lx-gmail-modal-bg');if(old)old.remove();
+    const bg=document.createElement('div');bg.id='lx-gmail-modal-bg';
+    bg.setAttribute('role','dialog');bg.setAttribute('aria-modal','true');bg.setAttribute('aria-label',opts.title||'Send email via Gmail');
+    const card=document.createElement('div');card.id='lx-gmail-modal';
+    const h=document.createElement('h2');h.textContent=opts.title||'Send via Gmail';card.appendChild(h);
+    const note=document.createElement('p');note.className='small';
+    note.textContent='Send this ONE email via Gmail now? No other recipients. This cannot be undone.';
+    card.appendChild(note);
+    function field(labelText,el){
+      const lab=document.createElement('label');lab.textContent=labelText;card.appendChild(lab);card.appendChild(el);return el;
+    }
+    const toEl=document.createElement('input');
+    toEl.type='email';toEl.id='lx-gmail-modal-to';toEl.autocomplete='email';
+    toEl.placeholder='Recipient email (one address)';toEl.value=opts.to||'';
+    if(opts.toEditable===false)toEl.readOnly=true;
+    field('To',toEl);
+    const subjEl=document.createElement('input');
+    subjEl.type='text';subjEl.id='lx-gmail-modal-subject';subjEl.maxLength=200;subjEl.value=opts.subject||'';
+    field('Subject',subjEl);
+    const bodyEl=document.createElement('textarea');
+    bodyEl.id='lx-gmail-modal-body';bodyEl.value=opts.body||'';
+    field('Body',bodyEl);
+    const err=document.createElement('div');err.id='lx-gmail-modal-error';err.setAttribute('role','alert');card.appendChild(err);
+    const actions=document.createElement('div');actions.className='lx-gmail-actions';
+    const cancelBtn=document.createElement('button');cancelBtn.type='button';cancelBtn.id='lx-gmail-modal-cancel';cancelBtn.textContent='Cancel';
+    const sendBtn=document.createElement('button');sendBtn.type='button';sendBtn.id='lx-gmail-modal-send';sendBtn.className='btn';sendBtn.textContent='Send';
+    actions.appendChild(cancelBtn);actions.appendChild(sendBtn);card.appendChild(actions);
+    bg.appendChild(card);document.body.appendChild(bg);
+    let done=false;
+    function close(result){
+      if(done)return;done=true;
+      document.removeEventListener('keydown',onKey,true);
+      bg.remove();resolve(result);
+    }
+    function onKey(e){if(e.key==='Escape'){e.preventDefault();close(null);}}
+    document.addEventListener('keydown',onKey,true);
+    bg.addEventListener('mousedown',function(e){if(e.target===bg)close(null);});
+    cancelBtn.addEventListener('click',function(){close(null);});
+    sendBtn.addEventListener('click',function(){
+      const to=toEl.value.trim(),subject=subjEl.value.trim(),body=bodyEl.value;
+      const problem=lxGmailValidate(to,subject,body);
+      if(problem){err.textContent=problem;return;}
+      close({to:to,subject:subject,body:body});
+    });
+    /* Focus the first field the user may need to fill/edit. */
+    setTimeout(function(){
+      try{
+        if(!toEl.value||opts.toEditable!==false)toEl.focus();
+        else if(!subjEl.value)subjEl.focus();
+        else sendBtn.focus();
+      }catch(e){}
+    },0);
+  });
+}
+/* One email at a time, always confirmed in the in-page modal showing the
+   exact recipient/subject/body. No bulk or automatic sending. Session cap: 10. */
 async function lxGmailSendOne(opts){
-  const to=String((opts&&opts.to)||'').trim();
-  const subject=String((opts&&opts.subject)||'').trim();
-  const body=String((opts&&opts.body)||'');
+  opts=opts||{};
   if(!lxGmailConnected()){alert('Gmail is not connected for this session. Use Connect > Gmail first, then try again.');lxGmailRefreshUI();return false;}
-  if(!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to)){alert('Enter one valid recipient email address (no lists, no commas). Nothing was sent.');return false;}
-  if(typeof S!=='undefined'&&S.suppression&&S.suppression.includes(to.toLowerCase())){alert(to+' is on the suppression/unsubscribe list. Nothing was sent.');return false;}
-  if(!subject||subject.length>200){alert('Subject is required and must be 200 characters or less. Nothing was sent.');return false;}
-  if(!body.trim()||body.length>10000){alert('Body is required and must be 10,000 characters or less. Nothing was sent.');return false;}
   window._lxGmailSendCount=window._lxGmailSendCount||0;
   if(window._lxGmailSendCount>=10){alert('Session safety cap reached: 10 Gmail sends this session. Reload and reconnect to reset. Nothing was sent.');return false;}
-  const ok=confirm('Send this ONE email via Gmail now?\n\nTo: '+to+'\nSubject: '+subject+'\n\n'+body+'\n\nNo other recipients. This cannot be undone.');
-  if(!ok)return false;
+  const confirmed=await lxGmailConfirmModal({
+    title:opts.title||'Send via Gmail',
+    to:String(opts.to||'').trim(),
+    subject:String(opts.subject||'').trim(),
+    body:String(opts.body||''),
+    toEditable:opts.toEditable
+  });
+  if(!confirmed)return false;
+  const to=confirmed.to,subject=confirmed.subject,body=confirmed.body;
+  /* Re-check after the modal: token/cap may have changed while it was open. */
+  if(!lxGmailConnected()){alert('Gmail is not connected for this session. Use Connect > Gmail first, then try again.');lxGmailRefreshUI();return false;}
+  if(window._lxGmailSendCount>=10){alert('Session safety cap reached: 10 Gmail sends this session. Reload and reconnect to reset. Nothing was sent.');return false;}
   window._lxGmailSendCount++;
   try{
     const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
@@ -830,7 +913,7 @@ async function lxGmailSendOne(opts){
       return false;
     }
     if(typeof S!=='undefined'){
-      S.emails.unshift({id:(data&&data.id)||uid(),at:new Date().toISOString(),to:to,subject:subject,status:'sent-gmail',source:(opts&&opts.source)||'Gmail'});
+      S.emails.unshift({id:(data&&data.id)||uid(),at:new Date().toISOString(),to:to,subject:subject,status:'sent-gmail',source:opts.source||'Gmail'});
       logActivity('email','Sent via Gmail to '+to+': '+subject);
       save();
     }
@@ -843,26 +926,20 @@ async function lxGmailSendOne(opts){
   }
 }
 function lxGmailTestSend(){
-  const pre=(S.settings&&S.settings.defaultSendingAccount)||(mailConnected('gmail')[0]||{}).email||'';
-  const to=prompt('Test send to yourself - your email address:',pre);
-  if(!to)return;
-  lxGmailSendOne({to:to,subject:'LeadXII Gmail test',body:'This is a test email from LeadXII, sent via Gmail with your confirmation.\n\nIf you received this, Gmail sending works for this browser session.',source:'Gmail test'});
+  const pre=(typeof S!=='undefined'&&S.settings&&S.settings.defaultSendingAccount)||(mailConnected('gmail')[0]||{}).email||'fayaznaqshbandi904@gmail.com';
+  lxGmailSendOne({title:'Send Gmail test to myself',to:pre,toEditable:true,subject:'LeadXII Gmail test',body:'This is a test email from LeadXII, sent via Gmail with your confirmation.\n\nIf you received this, Gmail sending works for this browser session.',source:'Gmail test'});
 }
 function draftGmailSend(){
   const r=draftRecord();
-  const to=r.email||prompt('Recipient email (one address):','');
-  if(!to)return;
-  lxGmailSendOne({to:to,subject:$('#draftSubject').value,body:$('#draftBody').value,source:'Draft'});
+  lxGmailSendOne({title:'Send draft via Gmail',to:r.email||'',toEditable:!r.email,subject:$('#draftSubject').value,body:$('#draftBody').value,source:'Draft'});
 }
 function seqGmailSend(i){
   const seq=S.sequences[i];if(!seq)return;
-  const to=prompt('Send ONE step of "'+seq.name+'" via Gmail.\nRecipient email (one address):','');
-  if(!to)return;
   const ds=document.getElementById('draftSubject'),db=document.getElementById('draftBody');
   let subject=ds?ds.value.trim():'',body=db?db.value:'';
-  if(!subject)subject=prompt('Subject:',(S.templates[0]&&S.templates[0].subject)||seq.name)||'';
-  if(!body.trim())body=prompt('Body (step: '+seq.steps+'):',(S.templates[0]&&S.templates[0].body)||'')||'';
-  lxGmailSendOne({to:to,subject:subject,body:body,source:'Sequence: '+seq.name});
+  if(!subject)subject=(S.templates[0]&&S.templates[0].subject)||seq.name||'';
+  if(!body.trim())body=(S.templates[0]&&S.templates[0].body)||'';
+  lxGmailSendOne({title:'Send step via Gmail: '+seq.name,to:'',toEditable:true,subject:subject,body:body,source:'Sequence: '+seq.name});
 }
 function gmailStatusText(){gmailGuard();if(lxGmailConnected())return lxGmailStatusText();const g=mailConnected('gmail');if(g.length)return 'Not connected for sending this session (recorded account: '+g.map(function(a){return a.email}).join(', ')+' - use Connect > Gmail)';if(S.gmail.pendingProvider==='gmail')return 'Pending - connect opened, waiting for you to confirm the address below';return 'Not connected'}
 function gmailBannerHTML(){gmailGuard();if(lxGmailConnected())return '<div class="notice" style="border-left:4px solid #2e7d32">Gmail connected for sending (this browser session only - reconnect after reload). Sends are one at a time, always with your confirmation. No bulk/auto-send.</div>';const g=mailConnected('gmail');if(!g.length)return '';return '<div class="notice">Gmail account recorded ('+esc(g.map(function(a){return a.email}).join(', '))+') but not connected for sending this session - use Connect &gt; Gmail. In-app live Gmail sync needs the backend.</div>'}
