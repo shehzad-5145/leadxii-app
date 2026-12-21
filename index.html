@@ -406,7 +406,7 @@ const c=imp.counts;imp.stats='Done: '+c.cNew+' new companies, '+c.cUpd+' compani
 S.importHistory.unshift({id:uid(),at:new Date().toISOString(),file:imp.fileName,summary:imp.stats});logActivity('import',imp.fileName+': '+imp.stats);save();render();toast('Import complete')};
 step()}
 function rowsForExport(kind,scope){if(scope==='all')return kind==='company'?S.companies:S.contacts;if(scope==='selected')return (kind==='company'?S.companies:S.contacts).filter(r=>sel[kind].has(r.id));return filtered(kind)}
-function exportRows(kind,scope,fmt,cols){const rows=rowsForExport(kind,scope);cols=cols&&cols.length?cols:S.columns[kind];
+function exportRows(kind,scope,fmt,cols){const rows=rowsForExport(kind,scope).slice(0,kind==='contact'?10:150);cols=cols&&cols.length?cols:S.columns[kind];
 const head=cols.map(k=>fieldLabel(kind,k));const aoa=[head].concat(rows.map(r=>cols.map(k=>r[k]==null?'':r[k])));
 const name='leadxii-'+kind+'-'+scope+'-'+today();
 if(fmt==='xlsx'){if(typeof XLSX==='undefined')return toast('XLSX library missing - use CSV');const ws=XLSX.utils.aoa_to_sheet(aoa);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,kind);XLSX.writeFile(wb,name+'.xlsx')}
@@ -910,7 +910,7 @@ load();applyTheme();
 if(S.settings.pinHash){$('#lockScreen').style.display='block';$('#app').style.display='none'}
 render();
 </script>
-<script type="module">
+<script>window.addEventListener('load',()=>{const d=document.createElement('div');d.style='position:fixed;right:12px;bottom:12px;z-index:99998;background:#fff;padding:10px;border-radius:12px;box-shadow:0 2px 12px #0003;font-family:Arial';d.innerHTML='<b>Connect</b> <a target=_blank href="https://mail.google.com">Gmail</a> <a target=_blank href="https://outlook.live.com">Outlook</a> <a target=_blank href="https://www.linkedin.com/search/results/people/">LinkedIn</a><br><input id=lxli placeholder="LinkedIn profile URL" style="width:220px"><button onclick="lxLinkedIn()">Add public details</button>';document.body.appendChild(d)});function lxLinkedIn(){const u=document.getElementById('lxli').value.trim();if(!u)return;const slug=u.split('/in/')[1]?.split('/')[0]||'';S.contacts.unshift({id:'li'+Date.now(),name:slug.replaceAll('-',' '),title:'',company:'',location:'',linkedin:u,source:'LinkedIn public URL',status:'New'});save();render();alert('Added. Fill role/company/location from public profile.')}</script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {getFirestore,collection,getDocs,doc,setDoc} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
