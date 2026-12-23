@@ -1292,7 +1292,7 @@ async function lxLoad(){
  window.lxStorageKey=lxIsOwner()?'leadxii_v2':'leadxii_v2_'+lxUser.uid;
  const _approved=await lxCheckApproved();
  if(!_approved){/* non-approved: show nothing, save nothing */
-   window.lxLoaded=false;window.lxAccessBlocked=lxWaitingMsg();
+   window.lxLoaded=false;window.lxAccessBlocked=lxWaitingMsg();try{await setDoc(doc(db,'accessRequests',window.lxCurrentUserEmail),{email:window.lxCurrentUserEmail,uid:lxUser.uid,status:'pending',requestedAt:new Date().toISOString()},{merge:true})}catch(e){console.warn('access request write',e)}
    S.contacts=[];S.companies=[];lxEmptyUserWorkspace();
    S.emails=[];S.accounts=[];S.gmailAccounts=[];S.outlookAccounts=[];S.activity=[];S.queue=[];S.importHistory=[];S.exportHistory=[];
    render();
@@ -1401,6 +1401,10 @@ window.lxRenderApprovedAdmin=async()=>{const host=document.getElementById('lx-ap
  host.textContent='Loading approved emails...';
  let emails=[];try{emails=await window.lxListApproved()}catch(e){host.textContent='Could not load approved emails: '+(lxIsPermDenied(e)?'publish the updated allowlist Firestore rules first (firestore-rules-per-user.txt), then reload.':e.message);return}
  host.textContent='';
+ const rh=document.createElement('h3');rh.textContent='Access requests';host.appendChild(rh);
+ let reqs=[];try{const rs=await getDocs(collection(db,'accessRequests'));reqs=rs.docs.map(d=>d.data())}catch(e){const rp=document.createElement('p');rp.className='small';rp.textContent='Requests not loaded: publish updated Firestore rules, then reload.';host.appendChild(rp)}
+ if(!reqs.length){const rp=document.createElement('p');rp.className='small';rp.textContent='No pending requests.';host.appendChild(rp)}
+ reqs.forEach(r=>{const d=document.createElement('div');const sp=document.createElement('span');sp.textContent=(r.email||'')+' '+(r.requestedAt||'')+' ';const ap=document.createElement('button');ap.className='btn';ap.textContent='Approve';ap.onclick=async()=>{ap.disabled=true;try{await window.lxAddApproved(r.email);await deleteDoc(doc(db,'accessRequests',lxNormEmail(r.email)));toast('Approved: '+r.email);await window.lxRenderApprovedAdmin()}catch(e){alert(e.message);ap.disabled=false}};const rj=document.createElement('button');rj.className='danger';rj.textContent='Reject';rj.onclick=async()=>{if(!confirm('Reject request from '+r.email+'?'))return;await deleteDoc(doc(db,'accessRequests',lxNormEmail(r.email)));await window.lxRenderApprovedAdmin()};d.appendChild(sp);d.appendChild(ap);d.appendChild(rj);host.appendChild(d)});
  const row=document.createElement('div');row.className='row';
  const inp=document.createElement('input');inp.id='lx-approved-email';inp.placeholder='person@example.com';inp.style.flex='1';inp.autocomplete='off';
  const add=document.createElement('button');add.className='btn';add.textContent='Approve email';
