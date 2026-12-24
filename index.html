@@ -1299,6 +1299,10 @@ async function lxLoadUserState(){
 }
 const chunkDocs=snap=>snap.docs.filter(d=>/^chunk\d+(_\d+)?$/.test(d.id)).sort((a,b)=>{const pa=a.id.slice(5).split('_'),pb=b.id.slice(5).split('_');return (+pa[0]-+pb[0])||((+pa[1]||0)-(+pb[1]||0))});
 const mainChunkCount=snap=>new Set(chunkDocs(snap).map(d=>d.id.split('_')[0])).size;
+
+const lxCacheDB=()=>new Promise((res,rej)=>{const r=indexedDB.open('leadxii-cache',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function lxCacheGet(k){try{const dbc=await lxCacheDB();return await new Promise(res=>{const q=dbc.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){return null}}
+async function lxCacheSet(k,v){try{const dbc=await lxCacheDB();dbc.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch(e){}}
 async function lxLoad(){
  window.lxStorageKey=lxIsOwner()?'leadxii_v2':'leadxii_v2_'+lxUser.uid;
  const _approved=await lxCheckApproved();
@@ -1315,9 +1319,12 @@ async function lxLoad(){
    if(typeof lxSetSyncState==='function')lxSetSyncState('blocked','Waiting for owner approval - no data loaded',false);
    return}
  let sharedDenied='';
+ const _pUserEarly=lxLoadUserState();
+ const _cached=await lxCacheGet(lxUser.uid);
+ if(_cached&&_cached.contacts&&_cached.contacts.length){S.contacts=_cached.contacts;S.companies=_cached.companies||[];lxChunkCounts=_cached.chunkCounts||lxChunkCounts;await _pUserEarly;window.lxLoaded=true;render();document.getElementById('lx-login')?.remove();const _cs=document.getElementById('lx-connect-status');if(_cs)_cs.textContent='Opened from cache: '+S.contacts.length+' contacts, '+S.companies.length+' companies. Refreshing...';}
  const _pContacts=getDocs(collection(db,'contactChunks')).catch(e=>{if(lxIsPermDenied(e)){sharedDenied=lxPermMsg('shared contacts');return{docs:[]}}throw e});
  const _pCompanies=getDocs(collection(db,'companyChunks')).catch(e=>{if(lxIsPermDenied(e)){sharedDenied=sharedDenied||lxPermMsg('shared companies');return{docs:[]}}throw e});
- const _pUser=lxLoadUserState();
+ const _pUser=_pUserEarly;
  let snap=await _pContacts;
  let rows=[];
  chunkDocs(snap).forEach(d=>{(d.data().rows||[]).forEach(c=>rows.push(Array.isArray(c)?{name:c[0]||'',title:c[1]||'',company:c[2]||'',industry:c[3]||'',linkedin:c[4]||'',email:c[5]||'',source:'LeadXII list',status:'New'}:c))});
@@ -1339,7 +1346,7 @@ async function lxLoad(){
  if(sharedDenied){const _e=document.getElementById('lx-e');if(_e)_e.textContent=sharedDenied;window.lxAccessBlocked=sharedDenied}
  window._lxCleanKey=window.lxDataVersion+'|'+S.contacts.length+'|'+S.companies.length;lxCleanState();window.lxLoaded=true;if(typeof lxSetSyncState==='function')lxSetSyncState('loaded','Loaded from Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
  try{if(S.contacts.length+S.companies.length>20000)localStorage.setItem(window.lxStorageKey,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})));else localStorage.setItem(window.lxStorageKey,JSON.stringify(S))}catch(e){try{localStorage.setItem(window.lxStorageKey,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})))}catch(e2){}}if(typeof lxClearDirty==='function')lxClearDirty();window.lxChunkLayoutOld=(S.contacts.length>0&&lxChunkCounts.contacts!==Math.ceil(S.contacts.length/2000))||(S.companies.length>0&&lxChunkCounts.companies!==Math.ceil(S.companies.length/2000));
- render();
+ lxCacheSet(lxUser.uid,{contacts:S.contacts,companies:S.companies,chunkCounts:lxChunkCounts,ts:Date.now()});render();
  if(sharedDenied&&!S.contacts.length&&!lxIsOwner()){/* keep login card visible with clear message + allow sign out/retry */
    const _e=document.getElementById('lx-e');if(_e)_e.innerHTML='';if(_e)_e.textContent=sharedDenied+' ';
    const _b=document.createElement('button');_b.type='button';_b.textContent='Sign out';_b.style.cssText='padding:8px 14px;margin-top:8px';_b.onclick=()=>lxSignOut();if(_e)_e.appendChild(_b);
