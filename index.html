@@ -725,7 +725,7 @@ function addTemplate(){if(!$('#tplName').value.trim())return toast('Template nam
 function addSequence(){if(!$('#seqName').value.trim())return toast('Sequence name needed');S.sequences.push({id:uid(),name:$('#seqName').value,steps:$('#seqSteps').value,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});save();render()}
 function addAccount(){S.accounts.push({id:uid(),label:$('#accLabel').value,email:$('#accEmail').value,provider:$('#accProvider').value,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});save();render()}
 const INTEGRATIONS=['Gmail','Google Workspace','Microsoft Outlook','Microsoft 365','Chrome','LinkedIn (official API / permitted methods only)','CRM platforms','Apollo','ContactOut','Lusha','Seamless','Clay','ZoomInfo','Crunchbase','RocketReach','Kendo','Other business data providers','CSV / XLSX (built in, offline)','Email service providers','Web research services'];
-function vIntegrations(){return '<h1>Integrations</h1>'+syncCardHTML()+'<div class="notice">No real OAuth is faked in this file. CSV/XLSX works offline now. Gmail, Outlook, HubSpot and Google Calendar connect directly in this app - this app only records what you confirm. API keys typed here stay in this browser on this laptop only; prefer secure connection pages, and never paste passwords.</div>'
+function vIntegrations(){return '<h1>Integrations</h1>'+syncCardHTML()+'<div class="notice">Integrations use your own accounts only. Gmail direct Google sign-in works for sending. Other providers need their own API key/OAuth app or CSV import; no third-party assistant connection.</div>'
 +mailCardHTML('gmail')+mailCardHTML('outlook')
 +INT_GROUPS.map(function(g){var defs=INT_DEFS.filter(function(d){return d.group===g&&d.kind!=='mail'});if(!defs.length)return '';return '<h2>'+g+'</h2><div class="grid">'+defs.map(intCardHTML).join('')+'</div>'}).join('')}
 function setInt(name,k,v){if(!S.integrations[name])S.integrations[name]={status:'Not connected',permission:'ask',sync:'manual',key:''};S.integrations[name][k]=v;save()}
@@ -876,8 +876,8 @@ const HUBSPOT_CONNECT_URL='https://agent.meta.ai/connectors/connect/hubspot';
 const LINKEDIN_PAGE_URL='https://www.linkedin.com/company/setup/new';
 
 const MAIL_PROVIDERS={
- gmail:{key:'gmailAccounts',intName:'Gmail',label:'Gmail',connectLabel:'Connect Gmail',museWhat:'LeadXII can read/search your Gmail inbox, draft email, and send with your approval.'},
- outlook:{key:'outlookAccounts',intName:'Microsoft Outlook',label:'Outlook Mail',connectLabel:'Connect Outlook',museWhat:'LeadXII can read/search your Outlook / Microsoft 365 mailbox, draft email, and send with your approval.'}
+ gmail:{key:'gmailAccounts',intName:'Gmail',label:'Gmail',connectLabel:'Connect Gmail',museWhat:'Direct Gmail sending in this app.'},
+ outlook:{key:'outlookAccounts',intName:'Microsoft Outlook',label:'Outlook Mail',connectLabel:'Connect Outlook',museWhat:'Outlook direct setup pending Azure app.'}
 };
 function mailAccounts(p){return S[MAIL_PROVIDERS[p].key]||[]}
 function mailConnected(p){return mailAccounts(p).filter(function(a){return a.status==='connected'})}
@@ -1120,12 +1120,12 @@ function gmailDashCard(){
 /* ---------- Integration catalogue (blueprint list) ---------- */
 const INT_GROUPS=['Email','CRM','Data providers','Productivity','Built-in'];
 const INT_DEFS=[
- {name:'Gmail',group:'Email',badge:'Real - direct',kind:'mail',provider:'gmail',what:'Gmail inbox directly: read/search, draft, send with your approval, reply tracking.',perms:['Read & search inbox','Draft email','Send (approval required)','Reply tracking']},
- {name:'Microsoft Outlook',group:'Email',badge:'Real - direct',kind:'mail',provider:'outlook',what:'Outlook / Microsoft 365 mail directly: read/search, draft, send with your approval.',perms:['Read & search mailbox','Draft email','Send (approval required)']},
- {name:'Microsoft 365',group:'Email',badge:'Real - direct',kind:'m365',what:'Microsoft 365 mailboxes use the same Outlook Mail connection in LeadXII - connect once, use for mail and calendar.',perms:['Read & search mailbox','Send (approval required)']},
- {name:'Google Workspace',group:'Email',badge:'Real - direct (per app)',kind:'workspace',what:'Workspace is not one switch: Gmail, Calendar, Drive and Sheets each connect separately in LeadXII.',perms:['Gmail: read/search/send','Calendar: read/create events','Sheets: read/edit','Drive: files (you disconnected this)']},
+ {name:'Gmail',group:'Email',badge:'Direct - own account',kind:'mail',provider:'gmail',what:'Gmail inbox directly: read/search, draft, send with your approval, reply tracking.',perms:['Read & search inbox','Draft email','Send (approval required)','Reply tracking']},
+ {name:'Microsoft Outlook',group:'Email',badge:'Direct - own account',kind:'mail',provider:'outlook',what:'Outlook / Microsoft 365 mail directly: read/search, draft, send with your approval.',perms:['Read & search mailbox','Draft email','Send (approval required)']},
+ {name:'Microsoft 365',group:'Email',badge:'Direct - own account',kind:'apikey',what:'Microsoft 365 mailboxes use the same Outlook Mail connection in LeadXII - connect once, use for mail and calendar.',perms:['Read & search mailbox','Send (approval required)']},
+ {name:'Google Workspace',group:'Email',badge:'Direct - own account',kind:'workspace',what:'Workspace is not one switch: Gmail, Calendar, Drive and Sheets each connect separately in LeadXII.',perms:['Gmail: read/search/send','Calendar: read/create events','Sheets: read/edit','Drive: files (you disconnected this)']},
  {name:'Email service providers',group:'Email',badge:'Local settings only',kind:'smtp',what:'Business email / SMTP settings for the local draft + mailto route. This does not send mail by itself - sending opens your mail app or goes directly.',perms:['Local drafts','mailto sending']},
- {name:'HubSpot',group:'CRM',badge:'Real - direct',kind:'muse',what:'HubSpot CRM in LeadXII: campaigns, pipeline insights, contacts, companies, deals and tasks.',perms:['Read contacts/companies/deals','Create/update records (approval)','Campaign insights']},
+ {name:'HubSpot',group:'CRM',badge:'Direct - own account',kind:'apikey',what:'HubSpot CRM in LeadXII: campaigns, pipeline insights, contacts, companies, deals and tasks.',perms:['Read contacts/companies/deals','Create/update records (approval)','Campaign insights']},
  {name:'Salesforce',group:'CRM',badge:'Placeholder - no LeadXII connector',kind:'placeholder',what:'No LeadXII Salesforce connector exists yet. The working route is CSV/XLSX export from Salesforce and import here (Import Center).',perms:['CSV/XLSX import/export (works now)']},
  {name:'Apollo',group:'Data providers',badge:'Connected - direct',kind:'apollo',what:'Company/contact search and enrichment directly. Health check passed 2026-12-11 (healthy, logged in). Free plan blocks API search/enrichment (403 API_INACCESSIBLE) - use Apollo web export or a paid plan for API enrichment.',perms:['Search (app-side, plan-gated)','Enrichment (app-side, plan-gated)']},
  {name:'Hunter',group:'Data providers',badge:'Pending - key not entered',kind:'apikey',what:'Find and verify business emails. Hunter Free includes 50 credits/month. A secure key page was sent to you on 2026-12-11; the 18-contact email test is waiting for your key. Prefer the secure page - a key typed here stays only on this device.',perms:['Email finder','Email verification']},
@@ -1163,7 +1163,7 @@ function intCardHTML(d){
  h+='<p class="small"><b>Permissions:</b> '+d.perms.map(esc).join(' - ')+'</p>';
  h+=intPermSyncHTML(d.name);
  if(d.kind==='muse'||d.kind==='m365'){
-  h+='<p class="row"><button class="btn" onclick="intLeadXIIConnect(\''+esc(d.name)+'\',\''+''+'\')">Connect in LeadXII</button><button onclick="intMarkConnected(\''+esc(d.name)+'\',\'Connected (recorded - verify in LeadXII)\')">I have connected it</button><button onclick="intDisconnect(\''+esc(d.name)+'\')">Disconnect</button></p>';
+  h+='<p class="row"><button class="btn" onclick="intLeadXIIConnect(\''+esc(d.name)+'\',\''+''+'\')">Connect own account</button><button onclick="intMarkConnected(\''+esc(d.name)+'\',\'Connected (recorded - verify in LeadXII)\')">I have connected it</button><button onclick="intDisconnect(\''+esc(d.name)+'\')">Disconnect</button></p>';
  }else if(d.kind==='workspace'){
   h+='<p class="row"><button class="btn" onclick="lxGmail()">Connect Gmail</button></p><p class="small">Sheets is already connected . Drive was disconnected by you on 2026-12-06 - request to reconnect it if you want it back.</p>';
  }else if(d.kind==='chrome'){
