@@ -267,7 +267,7 @@ return '<div><label>'+esc(d[1])+'</label>'+inp+'</div>'}).join('')
 +'</div><p class="row"><button class="btn" onclick="applyFilters(\''+kind+'\')">Apply filters</button><button onclick="clearFilters(\''+kind+'\')">Clear</button><button onclick="saveView(\''+kind+'\')">Save as custom view</button><button onclick="saveFilteredList(\''+kind+'\')">Save filtered as list</button></p>'
 +(S.views.filter(v=>v.kind===kind).length?'<p>Saved views: '+S.views.filter(v=>v.kind===kind).map(v=>'<span class="chip">'+esc(v.name)+' <a href="#" onclick="loadView(\''+v.id+'\');return false">load</a> <a href="#" onclick="delView(\''+v.id+'\');return false">x</a></span>').join('')+'</p>':'')
 +'</details>'}
-function applyFilters(kind){const defs=kind==='company'?CFILTERS:KFILTERS;filters[kind]={};defs.forEach(d=>{const el=document.getElementById('flt_'+kind+'_'+d[0]);if(el&&has(el.value))filters[kind][d[0]]=el.value.trim()});render()}
+function applyFilters(kind){const defs=kind==='company'?CFILTERS:KFILTERS;filters[kind]={};defs.forEach(d=>{const el=document.getElementById('flt_'+kind+'_'+d[0]);if(el&&has(el.value))filters[kind][d[0]]=el.value.trim()});if(window.lxPage)window.lxPage[kind]=1;render()}
 function clearFilters(kind){filters[kind]={};listFilter=null;render()}
 function saveView(kind){applyFiltersSilent(kind);const n=prompt('Custom view name');if(!n)return;S.views.push({id:uid(),kind,name:n,filters:JSON.parse(JSON.stringify(filters[kind]))});save();render()}
 function applyFiltersSilent(kind){const defs=kind==='company'?CFILTERS:KFILTERS;if(!document.getElementById('flt_'+kind+'_q'))return;filters[kind]={};defs.forEach(d=>{const el=document.getElementById('flt_'+kind+'_'+d[0]);if(el&&has(el.value))filters[kind][d[0]]=el.value.trim()})}
@@ -340,6 +340,9 @@ if(listFilter){const L=S.lists.find(x=>x.id===listFilter);if(L){const ids=new Se
 function cellVal(v){if(!has(v))return '<span class="small">-</span>';const s=String(v);if(/^https?:\/\//i.test(s))return '<a href="'+esc(s)+'" target="_blank" rel="noopener">'+esc(s.replace(/^https?:\/\/(www\.)?/,''))+'</a>';if(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s))return '<a href="mailto:'+esc(s)+'">'+esc(s)+'</a>';return esc(s)}
 function columnsUI(kind){return '<details><summary>Customisable columns</summary><div class="row">'+allFields(kind).map(f=>'<label style="margin:4px"><input type="checkbox" '+(S.columns[kind].includes(f[0])?'checked':'')+' onchange="toggleCol(\''+kind+'\',\''+f[0]+'\',this.checked)"> '+esc(f[1])+'</label>').join('')+'</div></details>'}
 function toggleCol(kind,k,on){if(on&&!S.columns[kind].includes(k))S.columns[kind].push(k);if(!on)S.columns[kind]=S.columns[kind].filter(x=>x!==k);save();render()}
+window.lxPage=window.lxPage||{company:1,contact:1};
+function lxSetPage(kind,n){window.lxPage[kind]=Math.max(1,n|0);render();window.scrollTo(0,0)}
+function lxPager(kind,total){const per=100,pages=Math.max(1,Math.ceil(total/per));let cur=Math.min(window.lxPage[kind]||1,pages);window.lxPage[kind]=cur;const nums=[];for(let i=1;i<=pages;i++){if(i<=3||i>pages-3||Math.abs(i-cur)<=3)nums.push(i)}let last=0;let h='<div class="row" style="margin:12px 0;flex-wrap:wrap"><b>Page '+cur+' of '+pages+'</b><span class="small">100 per page</span>';h+='<button '+(cur<=1?'disabled':'')+' onclick="lxSetPage(\''+kind+'\','+(cur-1)+')">Prev</button>';nums.forEach(i=>{if(last&&i>last+1)h+='<span>...</span>';h+='<button '+(i===cur?'class="btn"':'')+' onclick="lxSetPage(\''+kind+'\','+i+')">'+i+'</button>';last=i});h+='<button '+(cur>=pages?'disabled':'')+' onclick="lxSetPage(\''+kind+'\','+(cur+1)+')">Next</button>';h+='<input type="number" min="1" max="'+pages+'" placeholder="Go to page" style="width:110px" onchange="lxSetPage(\''+kind+'\',this.value)"></div>';return h}
 function vRecords(kind){const rows=filtered(kind),cols=S.columns[kind].filter(k=>allFields(kind).some(f=>f[0]===k));
 const title=kind==='company'?'Companies':'Contacts';
 return '<h1>'+title+'</h1><p class="small">'+rows.length+' shown / '+(kind==='company'?S.companies.length:S.contacts.length)+' total'+(listFilter?' in selected list':'')+'. Blank means not verified - never guessed.</p>'
@@ -353,11 +356,11 @@ return '<h1>'+title+'</h1><p class="small">'+rows.length+' shown / '+(kind==='co
 +'<input id="bulkTag" placeholder="Tag to add"><input id="bulkFollow" type="date" title="Follow-up date">'
 +'<select id="bulkList"><option value="">Add/move to list...</option>'+S.lists.map(L=>'<option value="'+L.id+'">'+esc(L.name)+'</option>').join('')+'</select>'
 +'<button onclick="bulkApply(\''+kind+'\')">Apply bulk edit/tag/list</button><button class="danger" onclick="bulkDelete(\''+kind+'\')">Delete selected</button></div></div>'
-+'<div class="tablewrap"><table><tr><th></th>'+cols.map(k=>'<th>'+esc(fieldLabel(kind,k))+'</th>').join('')+'<th>Actions</th></tr>'
-+rows.slice(0,100).map(r=>'<tr><td><input type="checkbox" '+(sel[kind].has(r.id)?'checked':'')+' onchange="toggleSel(\''+kind+'\',\''+r.id+'\',this.checked)"></td>'
++lxPager(kind,rows.length)+'<div class="tablewrap"><table><tr><th></th>'+cols.map(k=>'<th>'+esc(fieldLabel(kind,k))+'</th>').join('')+'<th>Actions</th></tr>'
++rows.slice(((window.lxPage[kind]||1)-1)*100,(window.lxPage[kind]||1)*100).map(r=>'<tr><td><input type="checkbox" '+(sel[kind].has(r.id)?'checked':'')+' onchange="toggleSel(\''+kind+'\',\''+r.id+'\',this.checked)"></td>'
 +cols.map(k=>'<td>'+cellVal(r[k])+'</td>').join('')
 +'<td style="white-space:nowrap"><button onclick="viewRecord(\''+kind+'\',\''+r.id+'\')">View</button> <button onclick="editRecord(\''+kind+'\',\''+r.id+'\')">Edit</button> <button class="danger" onclick="delRecord(\''+kind+'\',\''+r.id+'\')">Delete</button></td></tr>').join('')
-+'</table></div>'+(rows.length>100?'<p class="small">Showing first 100 of '+rows.length.toLocaleString()+' rows for speed. Search/filter to narrow down. Export limit stays 100 contacts / 150 companies.</p>':'')}
++'</table></div>'+lxPager(kind,rows.length)}
 function toggleSel(kind,id,on){on?sel[kind].add(id):sel[kind].delete(id);render()}
 function bulkSelectAll(kind){filtered(kind).slice(0,100).forEach(r=>sel[kind].add(r.id));toast('Selected first 100 shown');render()}
 function bulkApply(kind){if(!sel[kind].size)return toast('Select records first');const st=$('#bulkStatus').value,pr=$('#bulkPriority').value,tag=$('#bulkTag').value.trim(),fu=$('#bulkFollow').value,listId=$('#bulkList').value;
