@@ -1315,26 +1315,29 @@ async function lxLoad(){
    if(typeof lxSetSyncState==='function')lxSetSyncState('blocked','Waiting for owner approval - no data loaded',false);
    return}
  let sharedDenied='';
- let snap;try{snap=await getDocs(collection(db,'contactChunks'))}catch(e){if(lxIsPermDenied(e)){sharedDenied=lxPermMsg('shared contacts');snap={docs:[]}}else throw e}
+ const _pContacts=getDocs(collection(db,'contactChunks')).catch(e=>{if(lxIsPermDenied(e)){sharedDenied=lxPermMsg('shared contacts');return{docs:[]}}throw e});
+ const _pCompanies=getDocs(collection(db,'companyChunks')).catch(e=>{if(lxIsPermDenied(e)){sharedDenied=sharedDenied||lxPermMsg('shared companies');return{docs:[]}}throw e});
+ const _pUser=lxLoadUserState();
+ let snap=await _pContacts;
  let rows=[];
  chunkDocs(snap).forEach(d=>{(d.data().rows||[]).forEach(c=>rows.push(Array.isArray(c)?{name:c[0]||'',title:c[1]||'',company:c[2]||'',industry:c[3]||'',linkedin:c[4]||'',email:c[5]||'',source:'LeadXII list',status:'New'}:c))});
  lxChunkCounts.contacts=mainChunkCount(snap);
  const clean=lxCleanContacts(rows);
  if(clean.length){S.contacts=clean}
- let cs;try{cs=await getDocs(collection(db,'companyChunks'))}catch(e){if(lxIsPermDenied(e)){sharedDenied=sharedDenied||lxPermMsg('shared companies');cs={docs:[]}}else throw e}
+ let cs=await _pCompanies;
  let cr=[];
  chunkDocs(cs).forEach(d=>cr=cr.concat(d.data().rows||[]));
  lxChunkCounts.companies=mainChunkCount(cs);
  let companies=lxCleanCompanies(cr);
  if(!companies.length&&S.contacts.length>2)companies=lxDeriveCompanies(S.contacts);
  if(companies.length)S.companies=companies;
- const _us=await lxLoadUserState();window.lxUserStateSource=_us.source;
+ const _us=await _pUser;window.lxUserStateSource=_us.source;
  if(!lxIsOwner()){/* don't leak previous (owner) browser-local fields to another account */
    S.emails=[];S.accounts=[];S.gmailAccounts=[];S.outlookAccounts=[];S.activity=[];S.queue=[];S.importHistory=[];S.exportHistory=[];
    if(sharedDenied){S.contacts=[];S.companies=[]}}
  if(_us.denied&&!sharedDenied)sharedDenied=lxPermMsg('your private lists/sequences');
  if(sharedDenied){const _e=document.getElementById('lx-e');if(_e)_e.textContent=sharedDenied;window.lxAccessBlocked=sharedDenied}
- lxCleanState();window.lxLoaded=true;if(typeof lxSetSyncState==='function')lxSetSyncState('loaded','Loaded from Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
+ window._lxCleanKey=window.lxDataVersion+'|'+S.contacts.length+'|'+S.companies.length;lxCleanState();window.lxLoaded=true;if(typeof lxSetSyncState==='function')lxSetSyncState('loaded','Loaded from Firebase: '+S.contacts.length+' contacts, '+S.companies.length+' companies',true);
  try{if(S.contacts.length+S.companies.length>20000)localStorage.setItem(window.lxStorageKey,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})));else localStorage.setItem(window.lxStorageKey,JSON.stringify(S))}catch(e){try{localStorage.setItem(window.lxStorageKey,JSON.stringify(Object.assign({},S,{contacts:[],companies:[],_slim:true})))}catch(e2){}}if(typeof lxClearDirty==='function')lxClearDirty();window.lxChunkLayoutOld=(S.contacts.length>0&&lxChunkCounts.contacts!==Math.ceil(S.contacts.length/2000))||(S.companies.length>0&&lxChunkCounts.companies!==Math.ceil(S.companies.length/2000));
  render();
  if(sharedDenied&&!S.contacts.length&&!lxIsOwner()){/* keep login card visible with clear message + allow sign out/retry */
