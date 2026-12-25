@@ -228,8 +228,8 @@ function metric(label,val){return '<div class="metric"><b>'+esc(val)+'</b><span>
 function vPortal(){const u=window.lxUser||{};const sec=(t,b)=>'<div class="card"><h2>'+t+'</h2>'+b+'</div>';return '<h1>Customer Portal</h1>'
 +sec('Account','<p>'+esc(u.email||'Signed in')+'</p><button onclick="go(\'settings\')">Settings</button>')
 +sec('Credits','<p>Credits: '+((window.lxIsOwnerUser)?'Owner unlimited':lxCredits())+'</p><button onclick="go(\'billing\')">Credits & billing</button>')
-+sec('My Lists','<p>'+(S.lists||[]).length+' lists</p><button onclick="go(\'contacts\')">View contacts</button>')
-+sec('My Sequences','<p>'+(S.sequences||[]).length+' sequences</p><button onclick="go(\'email\')">Email & Outreach</button>')
++sec('My Lists','<p>'+((S&&S.lists)||[]).length+' lists</p><button onclick="go(\'contacts\')">View contacts</button>')
++sec('My Sequences','<p>'+((S&&S.sequences)||[]).length+' sequences</p><button onclick="go(\'email\')">Email & Outreach</button>')
 +sec('Support Tickets','<p>No tickets yet</p><button onclick="toast(\'Ticket form next\')">New ticket</button>')
 +sec('Live Chat','<p>Chat with LeadXII support</p><button onclick="toast(\'Live chat next\')">Start chat</button>')
 +sec('Help','<p>View email 1 credit. Phone 5 credits.</p>')}
