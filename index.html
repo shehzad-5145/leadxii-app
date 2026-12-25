@@ -225,7 +225,14 @@ function render(){renderNav();updatePills();const v=$('#view');const fn={dashboa
 function globalSearchGo(){const q=low($('#globalSearch').value).trim();if(!q)return;filters.company={q};filters.contact={q};go('companies');toast('Global search applied to Companies. Switch to Contacts to see matching contacts.')}
 function metric(label,val){return '<div class="metric"><b>'+esc(val)+'</b><span>'+esc(label)+'</span></div>'}
 
-function vPortal(){const u=window.lxUser||{};return '<h1>Customer Portal</h1><p class="small">Live account portal</p><div class="grid">'+metric('Account',u.email||'Signed in')+metric('Credits',(window.lxIsOwnerUser?'Owner unlimited':lxCredits()))+metric('Contacts',S.contacts.length)+metric('Unique companies',S.companies.length)+metric('Lists',(S.lists||[]).length)+metric('Sequences',(S.sequences||[]).length)+'</div><div class="card"><h2>My account</h2><p class="row"><button class="btn" onclick="go(\'contacts\')">View contacts</button><button onclick="go(\'companies\')">View companies</button><button onclick="go(\'billing\')">Credits & billing</button><button onclick="go(\'settings\')">Settings</button></p><p class="small">Approved users only. Email view 1 credit, phone 5 credits.</p></div>'}
+function vPortal(){const u=window.lxUser||{};const sec=(t,b)=>'<div class="card"><h2>'+t+'</h2>'+b+'</div>';return '<h1>Customer Portal</h1>'
++sec('Account','<p>'+esc(u.email||'Signed in')+'</p><button onclick="go(\'settings\')">Settings</button>')
++sec('Credits','<p>Credits: '+((window.lxIsOwnerUser)?'Owner unlimited':lxCredits())+'</p><button onclick="go(\'billing\')">Credits & billing</button>')
++sec('My Lists','<p>'+(S.lists||[]).length+' lists</p><button onclick="go(\'contacts\')">View contacts</button>')
++sec('My Sequences','<p>'+(S.sequences||[]).length+' sequences</p><button onclick="go(\'email\')">Email & Outreach</button>')
++sec('Support Tickets','<p>No tickets yet</p><button onclick="toast(\'Ticket form next\')">New ticket</button>')
++sec('Live Chat','<p>Chat with LeadXII support</p><button onclick="toast(\'Live chat next\')">Start chat</button>')
++sec('Help','<p>View email 1 credit. Phone 5 credits.</p>')}
 function vDashboard(){const c=S.companies,k=S.contacts,week=Date.now()-7*864e5;
 const _st=lxDashboardStats(),qualified=_st.qualified;
 const fresh=_st.fresh;
